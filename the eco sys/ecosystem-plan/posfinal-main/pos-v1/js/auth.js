@@ -107,7 +107,10 @@ async function handleLogin(event) {
         const posApp = document.getElementById('pos-app');
         
         if (loadingScreen) loadingScreen.style.display = 'none';
-        if (posApp) posApp.style.display = 'flex';
+        if (posApp) {
+            posApp.classList.remove('d-none');
+            posApp.style.display = 'flex';
+        }
         
         // Update UI AFTER showing the app (so elements exist)
         setTimeout(() => {
@@ -534,6 +537,7 @@ function applyPermissions() {
     const staffBtn = document.getElementById('staff-btn');
     const refundBtn = document.getElementById('refund-btn');
     const customerDisplayBtn = document.getElementById('customer-display-menu-btn');
+    const addProductBtn = document.getElementById('add-product-btn');
     const cashDrawerBtn = document.getElementById('cash-drawer-btn');
     const unpaidOrdersBtn = document.getElementById('unpaid-orders-btn');
     const billsBtn = document.getElementById('bills-btn');
@@ -542,7 +546,7 @@ function applyPermissions() {
     console.log('🔐 Staff button element found:', !!staffBtn);
     
     // Reset all role-specific buttons to hidden first
-    [adminBtn, staffBtn, refundBtn, customerDisplayBtn].forEach(btn => {
+    [adminBtn, staffBtn, refundBtn, customerDisplayBtn, addProductBtn].forEach(btn => {
         if (btn) btn.style.display = 'none';
     });
     
@@ -575,10 +579,12 @@ function applyPermissions() {
         
         console.log('✅ Manager permissions applied - operational access + staff');
     } else if (currentUser.role === 'cashier') {
-        // Cashier: Basic POS tools only + Customer Display (NO staff, NO admin, NO refund)
+        // Cashier: sell, customer display, and a simple product (name, price). No composed products.
         if (customerDisplayBtn) customerDisplayBtn.style.display = '';
+        if (addProductBtn) addProductBtn.style.display = '';
+        if (refundBtn) refundBtn.style.display = '';
         
-        console.log('✅ Cashier permissions applied - basic POS access');
+        console.log('✅ Cashier permissions applied - basic POS access, refund needs manager approval');
     }
     
     // Initialize staff management for admin and manager
@@ -605,6 +611,7 @@ function hasPermission(permission) {
     // Cashier permissions
     const cashierPermissions = [
         'view_products',
+        'create_simple_product',
         'add_to_cart',
         'checkout',
         'scan_barcode',

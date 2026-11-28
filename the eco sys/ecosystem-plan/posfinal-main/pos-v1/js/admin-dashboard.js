@@ -164,27 +164,90 @@ function openAdminDashboard() {
     }, 100);
 }
 
+function hideAdminDashboardModal() {
+    const modal = document.getElementById('admin-dashboard-modal');
+    if (!modal) return;
+    modal.classList.remove('show', 'active');
+    modal.style.display = 'none';
+}
+
 /**
  * Close Admin Dashboard
  */
 function closeAdminDashboard() {
+    // The shared X acts as "Back to Overview" while an Admin sub-tab is open.
+    if (currentAdminTab !== 'overview') {
+        loadAdminTab('overview');
+        return;
+    }
+
     // Use page navigation to go back
-    if (window.pageNav) {
+    if (window.pageNav && window.pageNav.currentPage === 'admin-dashboard') {
         window.pageNav.goBack();
-    } else {
-        // Fallback to old method
-        const modal = document.getElementById('admin-dashboard-modal');
-        if (modal) {
-            modal.classList.remove('show');
-            modal.style.display = 'none';
+    } else if (window.pageNav) {
+        window.pageNav.goBack();
+    }
+
+    // `.modal.show` uses display:!important — must clear class after navigation.
+    hideAdminDashboardModal();
+}
+
+function openAdminChildModal(modal) {
+    if (!modal) return;
+
+    const adminModal = document.getElementById('admin-dashboard-modal');
+    const adminIsVisible =
+        adminModal && window.getComputedStyle(adminModal).display !== 'none';
+
+    if (adminIsVisible) {
+        modal.dataset.returnToAdmin = 'true';
+        adminModal.classList.remove('show', 'active');
+        adminModal.style.display = 'none';
+    }
+
+    modal.classList.add('show');
+    modal.style.display = 'block';
+}
+
+function closeAdminChildModal(modal) {
+    if (!modal) return;
+
+    modal.classList.remove('show', 'active');
+    modal.style.display = 'none';
+
+    if (modal.dataset.returnToAdmin === 'true') {
+        delete modal.dataset.returnToAdmin;
+        const adminModal = document.getElementById('admin-dashboard-modal');
+        if (adminModal) {
+            adminModal.classList.remove('show', 'active');
+            adminModal.style.display = 'block';
         }
     }
+}
+
+function openBillPaymentsFromAdmin() {
+    const modal = document.getElementById('bill-payments-list-modal');
+    openAdminChildModal(modal);
+    if (typeof loadBillPayments === 'function') {
+        loadBillPayments();
+    }
+}
+
+function closeBillPaymentsFromAdmin() {
+    closeAdminChildModal(document.getElementById('bill-payments-list-modal'));
 }
 
 /**
  * Switch Admin Tab
  */
-function switchAdminTab(tabName) {
+async function switchAdminTab(tabName) {
+    if (tabName === 'database') {
+        if (typeof isSettingsAuthenticated !== 'function' || !isSettingsAuthenticated()) {
+            if (typeof authenticateSettings !== 'function') return;
+            const ok = await authenticateSettings();
+            if (!ok) return;
+        }
+    }
     currentAdminTab = tabName;
     loadAdminTab(tabName);
 }
@@ -193,6 +256,7 @@ function switchAdminTab(tabName) {
  * Load Admin Tab Content
  */
 function loadAdminTab(tabName) {
+    currentAdminTab = tabName;
     const user = getCurrentUser();
     
     // Update active tab button - only in admin dashboard
@@ -363,6 +427,19 @@ function loadAdminTab(tabName) {
                 }
             }
             break;
+        case 'events':
+            if (user.role === 'admin') {
+                if (typeof window.renderGrabioEventsAdminTab === 'function') {
+                    window.renderGrabioEventsAdminTab();
+                } else {
+                    loadAdminScript('js/grabio/grabio-events-admin.js?v=11').then(() => {
+                        if (typeof window.renderGrabioEventsAdminTab === 'function') {
+                            window.renderGrabioEventsAdminTab();
+                        }
+                    });
+                }
+            }
+            break;
     }
 }
 
@@ -385,24 +462,13 @@ async function loadOverviewData() {
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
         const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-        const today = startOfToday.toISOString().split('T')[0];
-        const sales = runQuery(
-            `SELECT COALESCE(SUM(CAST(json_extract(totals, '$.total') AS REAL)), 0) as total
-             FROM sales
-             WHERE (
-                (TYPEOF(timestamp) = 'integer' AND timestamp >= ? AND timestamp <= ?) OR
-                (TYPEOF(timestamp) = 'text' AND strftime('%s', timestamp) * 1000 >= ? AND strftime('%s', timestamp) * 1000 <= ?) OR
-                (date = ?)
-             )`,
-            [
-                startOfToday.getTime(),
-                endOfToday.getTime(),
-                startOfToday.getTime(),
-                endOfToday.getTime(),
-                today
-            ]
-        );
-        const salesTotal = sales[0].total || 0;
+        const salesTotal = typeof getGrabioNetSalesTotal === 'function'
+            ? getGrabioNetSalesTotal(startOfToday.getTime(), endOfToday.getTime())
+            : (runQuery(
+                `SELECT COALESCE(SUM(CAST(json_extract(totals, '$.total') AS REAL)), 0) as total
+                 FROM sales
+                 WHERE paymentMethod IS NULL OR UPPER(paymentMethod) != 'REFUND'`
+            )[0]?.total || 0);
         document.getElementById('stat-today-sales').textContent = `$${salesTotal.toFixed(2)}`;
         
         // Today's bill payments total
@@ -715,7 +781,7 @@ function previewReceipt() {
     preview += '=================================\n';
     preview += 'Thank you for your business!\n';
     if (company.taxId) preview += `Tax ID: ${company.taxId}\n`;
-    preview += 'Powered by Ayn Beirut POS\n';
+    preview += 'Powered by Grabio POS\n';
     preview += '=================================';
     
     alert(preview);
@@ -1202,6 +1268,10 @@ function escapeHtml(text) {
 if (typeof window !== 'undefined') {
     window.openAdminDashboard = openAdminDashboard;
     window.closeAdminDashboard = closeAdminDashboard;
+window.openAdminChildModal = openAdminChildModal;
+window.closeAdminChildModal = closeAdminChildModal;
+window.openBillPaymentsFromAdmin = openBillPaymentsFromAdmin;
+window.closeBillPaymentsFromAdmin = closeBillPaymentsFromAdmin;
     window.switchAdminTab = switchAdminTab;
     window.initAdminDashboard = initAdminDashboard;
     window.setupAdminDashboardHandlers = setupAdminDashboardHandlers;

@@ -8,6 +8,8 @@ It is an offline-first Electron + browser/PWA POS using SQL.js. The next develop
 
 - App status: live, actively modified, production build available
 - Current desktop build version: `1.0.2`
+- Grabio sync (2026-09-25): Cloud invoice is `ORD-000001` from `POST /pos/orders`. Refunds `POST /pos/refunds`. Voids `POST /pos/voids` with the same `localSaleId`. Live check passed: ORD-000184 refunded, ORD-000185 voided, replay did not issue a new invoice.
+- Live installer (2026-09-25): **1.1.4** on Firebase `pos/Grabio-POS-Setup.exe` (78,214,627 bytes, SHA-256 `E2C43CF6DBD9AE131344845C439FC7F8C270E84F57B63FA97E67B0AC9ADDF765`). Public HEAD returned 200 and `x-goog-meta-version: 1.1.4`. Git was not pushed.
 - Current Windows installer: [dist/Ayn Beirut POS-1.0.2-win.exe](dist/Ayn%20Beirut%20POS-1.0.2-win.exe)
 - Main app entry: [index.html](index.html)
 - Electron main process: [electron-main.js](electron-main.js)
@@ -478,6 +480,157 @@ Get-ChildItem "D:\AynBeirutPOS-Backups\" | Sort-Object LastWriteTime -Descending
 - [ ] Clear IndexedDB/localStorage from dev builds
 - [ ] Update version in package.json
 - [ ] Update README with release notes
+
+## Session Notes - 2026-09-25 (live installer 1.1.4)
+
+- Problem: publish the Windows installer to Grabio main (Firebase Storage), not git.
+- Method: `npm run build` produced `dist/Grabio-POS-1.1.4-Setup.exe`. Copied to `dist/Grabio-POS-Setup.exe`. `upload-pos-release.cjs` uploaded to `gs://market-flow-7b074.firebasestorage.app/pos/Grabio-POS-Setup.exe`.
+- Worked: upload script `success: true`, MD5 matched, public HEAD 200, size 78214627, `x-goog-meta-version=1.1.4`.
+- Continue: other PCs install from https://grabio.space/admin/pos or the public Firebase URL. This machine's dev app needs Ctrl+Shift+R. Git commit `1edb2d4` is still local only.
+
+## Session Notes - 2026-09-25 (void route live)
+
+- Linux deployed `POST /pos/voids`. POS now posts the queued payload and expects `200 { success: true }`. Same `localSaleId`. A queued void is not also sent as a new order.
+- Live check: order `ORD-000183` (veggie pizza $2.13) then void returned 200. Replay of that `localSaleId` did not return a new invoice number.
+- Verify on cashier: delete a synced sale, hard refresh, confirm it leaves the cloud.
+
+## Session Notes - 2026-09-25 (ORD-000001 from cloud)
+
+- Correction from Linux: cloud returns `ORD-000001`, not local `INV-000001`. No `POST /pos/voids`.
+- Method: Stop allocating INV/PO locally. Show `invoiceNumber` from `POST /pos/orders` only (`ORD-######`); else “pending sync”. Do not send a document number on the order body. Purchases show `poNumber` from `POST /pos/purchases` only. Voids stay in `sync_queue`.
+- Void payload the cloud still needs (not sent — route absent):
+  `POST /pos/voids` `{ storeId, deviceId, deviceToken, voids: [{ localSaleId, displayTicket, reason: "pos_delete", timestamp, status: "cancelled" }] }`
+- Verify: hard refresh, new sale → Grabio line `ORD-000001` after sync, or “pending sync” before. Refund posts. Next-day sale gets a new UUID.
+
+## Session Notes - 2026-09-21 (INV/PO document numbers — builder lock)
+
+- Brief: `builder-pos-windows-what-you-need-2026-09-21.md` — work only in pos-v1; no Linux functions; no deploy.
+- Problem: Cloud/POS still surfaced dated `ORD-YYYY-MM-DD-…` / `PO-YYYY-MM-DD-…`; display could show opaque ids.
+- Method: Local continuous counters (`grabio_doc_counter_inv` / `_po`) → `INV-000001` / `PO-000001`. Allocate before push; send on `/pos/orders` + `/pos/purchases`. Reject dated ORD/PO and `pos-…` in UI (`pending sync` until canonical). New `localSaleId` = UUID. Refunds/voids/net-today/inventory/purchases paths kept.
+- Verify: New sale receipt Grabio line = `INV-00000N` or pending sync; purchase alert shows `PO-00000N`; delete queues void; next-day sale gets new UUID + next INV.
+- Continue: Live Little Hands check; if cloud still returns dated ORD, cloud allocate INV (POS already ignores dated labels for display).
+
+## Session Notes - 2026-09-21 (Grabio Phase 2 — platform orders → POS)
+
+- Goal: POS receives Grabio Admin / web orders with paid vs unpaid; notifications on new orders and payment changes.
+- Cloud: `GET /pos/online-orders` (device auth) — code in `ecosystem-functions/functions/src/api/posSync.ts` + route in `index.ts`. Returns platform orders (not `source: pos`), `paymentStatus`, `amountPaid`, `amountDue`.
+- POS: `js/grabio/grabio-online-orders.js` — poll on heartbeat + 45s, cache, menu **Grabio Orders** + badge, toast on new/payment change.
+- Moove live check (no admin login): `node tools/moove-phase2-poll.cjs` → **6** open unpaid/partial platform orders (matches Admin “Unpaid / Partial 6”).
+- Deploy: Anwar must deploy `functions:api` if production lags repo; poll succeeded on 2026-09-21 against live API.
+- Verify on POS: `npm start` → hard refresh → ☰ → **Grabio Orders** → badge should show **6**; mark one order paid in Admin → POS toast within ~45s.
+
+## Session Notes - 2026-09-21 (Grabio sync layer)
+
+- Problem: Refunds never posted; delete left paid cloud sales; `localSaleId` was the display ticket / sqlite id and collided across days; receipts showed opaque ids; inventory could land on the menu; purchases omitted `amountPaid`/`paymentStatus`.
+- Method: Persist unique `localSaleId` as `YYYY-MM-DD-{sqliteId}` on first push. Queue POST `/pos/refunds` and voids. If `/pos/voids` 404, keep outbox and log payload. Net today/shift = sales − refunds − voids. Catalog pull skips inventory; product push sets `catalogRole`. Purchases send `amountPaid` + `paymentStatus`.
+- What worked: code paths reviewed. What did not: no Windows cashier run, no Little Hands live proof, no deploy.
+- Continue: Anwar live-check Little Hands; cloud void endpoint + refund patch + localSaleId mismatch reject.
+
+## HANDOFF — Grabio POS Events (2026-08-22) — STOP HERE
+
+**Agent leaving this project.** User confirmed: expired **red** notification works. **Pay Now / cart bottom still opaque white** (not transparent) — left unfinished for the next person. Do not thrash CSS without DevTools on the exact node.
+
+### Run (dev only — not installer shortcut)
+```powershell
+cd "C:\Users\Alaa\Documents\githup\pos\eco sys pos\the eco sys\ecosystem-plan\posfinal-main\pos-v1"
+npm start
+```
+Login: `admin` / `admin123` · After edits: **Ctrl+Shift+R** or full Electron restart
+
+### Done
+| Item | Status |
+|------|--------|
+| Event package (entry + discount + drinks/open bar + scope) | Done |
+| Local Entry product (`Entry · {name}`, category **`ticket`**) | Done |
+| Available on top / out-of-stock bottom | Done |
+| Guest name + ticket lookup on payment screen | Done |
+| Cart footer pinned (viewport lock + grid) | Done |
+| Expired event → red toast + cart alert + Admin `!` + Close | **User confirmed — works** |
+
+### OPEN — next agent owns
+| Item | User report | Where to fix |
+|------|-------------|--------------|
+| **Pay Now zone still white / not transparent** | Solid white around Total / Place Order / **Pay Now** (and/or payment modal). Event mint strip was partially addressed; **this white restore was not completed.** | `css/grabio-brand.css`: `.cart-footer`, `.cart-totals`, `.btn-checkout`, `.btn-place-order`. `css/styles.css`: `.cart-footer`, `.checkout-actions`, `.payment-content`. Inspect `#pos-app .cart-footer` and `#payment-modal .modal-content`. Goal: prior light-cart **transparent** look, not opaque white. |
+| Live ticket # on receipt vs Grabio API | Untested live | `js/payment.js`, `finalizeGrabioEventSale` |
+| Linux saleMode exclusivity | API may reject combos | `saleMode` derived in `grabio-events.js` |
+
+### Key files
+- `js/grabio/grabio-events.js` — events, entry, expired alert
+- `js/grabio/grabio-events-admin.js` — Admin → Events
+- `js/payment.js` — payment guest / ticket
+- `js/pos-core.js` — menu stock sort
+- `css/grabio-brand.css` + `css/styles.css` — **white Pay Now bug lives here**
+- Bump `?v=` on CSS/JS in `index.html` after edits
+
+### Data / integrity
+- `products.id` INTEGER — no string entry ids
+- Empty heartbeat `/pos/active-event` must not wipe local active event
+- Legacy `Event Entry` → `ticket` on sync
+- Secrets only in `.credentials.md` (gitignored)
+
+### Verify (next person)
+1. Past `endAt` → red notification (already confirmed by user)
+2. Make Total / Pay Now area transparent again — screenshot before/after
+3. Event ON → Pay Now → guest name required
+4. No push/deploy until user confirms tests
+
+## Session Notes - 2026-08-22 (handoff — white Pay Now)
+
+- User: new expired notification OK; POS Pay Now still white/not transparent → handoff only, stop CSS work.
+- Open bug documented above.
+
+## Session Notes - 2026-08-22 (expired event red close alert)
+
+- Request: When event end time passes, red notification to close the event; prepare handoff and leave project.
+- Method: `isGrabioEventPastEnd` + cart red alert + once-per-session `showNotification(..., 'error')` + menu Admin `!` badge + Close → `endStoreEvent`. Watch every 30s.
+- Verify: Set active event `endAt` in the past → red toast + strip; Close ends event.
+
+## Session Notes - 2026-08-22 (event panel transparent)
+
+- Problem: Cart Grabio event strip showed solid mint/teal fill; user wanted transparent as before (not part of stock/ticket work).
+- Fix: `.grabio-event-sale-panel` / `.active` / `.disabled` → `background: transparent`; brand CSS text colors for light cart.
+- Verify: Ctrl+Shift+R — event row has no mint fill, only border + ON toggle.
+
+## Session Notes - 2026-08-22 (stock sort + ticket category)
+
+- Request: Available products on top of POS menu; out-of-stock at bottom. New entry tickets use category `ticket` (not "Event Entry").
+- Method: `renderProducts` sorts by availability rank (in-stock / services / tickets = 0, OOS = 1) then name. `GRABIO_EVENT_ENTRY_CATEGORY = 'ticket'`; sync migrates legacy `Event Entry` → `ticket`.
+- Verify: Hard refresh (Ctrl+Shift+R) → OOS cards at bottom of grid; category tab/filter shows `ticket`; Entry · {event} under ticket.
+- Continue: Confirm after opening Admin → Events once (triggers migrate/upsert).
+
+## Session Notes - 2026-08-22 (light cart / payment guest)
+
+- UX: Cart keeps only event name + ON/OFF. Guest name + ticket lookup live on payment (second screen).
+- Event ON → menu taps tag to event. Guest name required at Pay. Optional ticket # lookup for redeem.
+- Verify: Event ON → tap Entry → Pay Now → guest name required; ticket lookup appears under event box.
+
+## Session Notes - 2026-08-22 (entry product datatype mismatch)
+
+- Problem: `upsertLocalEventEntryProduct` failed with SQLite `datatype mismatch` — inserted string id `grabio-entry-…` into `products.id INTEGER PRIMARY KEY`.
+- Fix: Allocate numeric product ids (reuse by name / max+1); unit set to `pieces` for CHECK constraint.
+- Verify: Create event with entry fee → no console error → `Entry · {name}` appears on menu.
+
+## Session Notes - 2026-08-22 (event package combos)
+
+- Problem: Admin treated Discount OR Entry as exclusive (“data mismatch”); user needs Entry+Discount, included drinks/open bar, and food/drinks/any product scope together.
+- Fix: Replaced exclusive sale-mode dropdown with package fields (entry fee, discount %, ticket includes, included count, product scope). `saleMode` is derived for API only; discount applies even with entry.
+- Verify: Admin → Events — set Entry 50 + Discount 10 + Included 3 drinks — save; list shows `$50.00 entry · 10% off · 3 drinks`.
+
+## Session Notes - 2026-08-22 (active event wipe)
+
+- Problem: Cart showed "No active event" and Entry product never appeared after creating/editing an event with entry fee.
+- Root cause: Heartbeat `GET /pos/active-event` returned empty and `cacheGrabioActiveEvent(null)` wiped the locally created active event. Menu filter also hid Entry products when no active event was cached.
+- Fix: Keep local active event when server has none; repair boot re-activates recoverable entry-fee events and upserts `Entry · {name}` into products; menu resolves Entry products from store event cache.
+- Verify: Restart `npm start`, Ctrl+Shift+R — cart should show event name; All Products should show Entry product.
+
+## Session Notes - 2026-08-22
+
+- Problem: Event saved with entry fee $50 still showed as "Mark sales only" and no `Entry · {event}` product appeared on the POS menu.
+- Root cause: `saleMode` stayed `mark_only` when user filled entry fee without switching the dropdown; entry product creation only ran when `saleMode === 'entry_fee'`.
+- Method: Added `finalizeEventSaleSettings()` to force `entry_fee` when fee > 0; local product upsert via `upsertLocalEventEntryProduct`; boot-time `repairGrabioStoreEventsAndMenu()` re-normalizes stored events and rebuilds menu; admin form auto-switches mode when entry fee is typed.
+- What worked: Save with entry fee now creates `Entry · {name}` in SQLite and refreshes menu to All category; edit form populates correct sale mode; list label shows entry fee when fee > 0.
+- Verify: Run `npm start`, hard refresh (Ctrl+Shift+R), open Admin → Events → Edit event → Save changes → close admin → menu shows Entry product.
+- Continue next session: Confirm entry sale prompts guest name and prints ticket # on receipt against live Grabio API.
 
 ## Session Notes - 2026-04-07
 

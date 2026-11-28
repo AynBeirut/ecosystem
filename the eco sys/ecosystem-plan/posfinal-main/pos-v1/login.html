@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Ayn Beirut POS</title>
+    <title>Login - Grabio POS</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -35,13 +35,13 @@
         }
 
         .login-logo {
-            font-size: 72px;
-            font-weight: 700;
-            background: var(--gradient-primary);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
             margin-bottom: var(--space-md);
+        }
+
+        .login-logo img {
+            width: 96px;
+            height: 96px;
+            object-fit: contain;
         }
 
         .login-title {
@@ -179,12 +179,13 @@
             color: var(--light-grey);
         }
     </style>
+    <link rel="stylesheet" href="css/grabio-brand.css?v=1">
 </head>
 <body>
     <div class="login-container">
         <div class="login-header">
-            <div class="login-logo">A</div>
-            <h1 class="login-title">Ayn Beirut POS</h1>
+            <div class="login-logo"><img src="icon.png" alt="Grabio logo"></div>
+            <h1 class="login-title">Grabio POS</h1>
             <p class="login-subtitle">Sign in to continue</p>
         </div>
 
@@ -223,7 +224,7 @@
         </div>
 
         <div class="login-footer">
-            <p>Tech made in Beirut, deployed worldwide</p>
+            <p>Your business, connected</p>
         </div>
     </div>
 

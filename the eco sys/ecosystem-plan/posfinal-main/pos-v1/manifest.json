@@ -1,12 +1,12 @@
 {
-  "name": "Ayn Beirut POS",
-  "short_name": "Ayn POS",
+  "name": "Grabio POS",
+  "short_name": "Grabio POS",
   "version": "2.0.0",
-  "description": "Modern point of sale system by Ayn Beirut - Tech made in Beirut, deployed worldwide",
+  "description": "Fast, reliable point of sale connected to Grabio",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0A0F1C",
-  "theme_color": "#1C75BC",
+  "background_color": "#F5F7FB",
+  "theme_color": "#0D9488",
   "orientation": "landscape-primary",
   "icons": [
     {

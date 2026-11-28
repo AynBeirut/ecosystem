@@ -292,6 +292,16 @@ function openCustomerSelectionModal() {
     
     // Open modal
     modal.classList.add('show');
+
+    const entryHint = document.getElementById('customer-selection-entry-hint');
+    const needsGuestName =
+        typeof cartHasGrabioEventEntryProduct === 'function' && cartHasGrabioEventEntryProduct();
+    if (entryHint) {
+        entryHint.classList.toggle('d-none', !needsGuestName);
+        if (needsGuestName) {
+            entryHint.textContent = 'Guest name is required — this sale includes an event entry ticket.';
+        }
+    }
     
     // Focus name input
     setTimeout(() => {
@@ -320,12 +330,25 @@ console.log('✅ Exported customer selection functions:', typeof window.openCust
  * Open payment modal
  */
 function openPaymentModal() {
-    if (cart.length === 0) return;
-    
+    const entryTicketSale =
+        typeof isGrabioEntryTicketSale === 'function' && isGrabioEntryTicketSale();
+    if (cart.length === 0 && !entryTicketSale) return;
+
+    if (typeof validateGrabioEventSaleBeforeCheckout === 'function') {
+        const validation = validateGrabioEventSaleBeforeCheckout({ stage: 'open' });
+        if (!validation.ok) {
+            alert(validation.message);
+            return;
+        }
+    }
+
     const modal = document.getElementById('payment-modal');
     
-    // Calculate totals with discount and tax
-    const totals = getCartTotals();
+    // Calculate totals with discount, tax, and optional Grabio event pricing
+    const totals =
+        typeof getGrabioAdjustedCartTotals === 'function'
+            ? getGrabioAdjustedCartTotals()
+            : getCartTotals();
     paymentSubtotal = totals.subtotal;
     paymentTax = totals.tax;
     paymentTotal = totals.total;
@@ -351,6 +374,10 @@ function openPaymentModal() {
     if (taxStatusEl) {
         taxStatusEl.textContent = totals.taxEnabled ? 'Yes (11%)' : 'No';
     }
+
+    if (typeof renderGrabioPaymentEventFields === 'function') {
+        renderGrabioPaymentEventFields();
+    }
     
     // Reset to cash method
     currentPaymentMethod = 'cash';
@@ -364,6 +391,10 @@ function openPaymentModal() {
     
     // Show cash section
     switchPaymentSection('cash');
+
+    if (typeof renderGrabioEventEntryLinkOptions === 'function') {
+        renderGrabioEventEntryLinkOptions().catch(() => {});
+    }
     
     // Reset partial payment
     isPartialPayment = false;
@@ -460,6 +491,9 @@ function serializeCartItemForOrder(item, options = {}) {
         quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
         icon: item.icon
     };
+    if (item.grabioProductId) {
+        serializedItem.grabioProductId = item.grabioProductId;
+    }
     
     if (includeCost) {
         serializedItem.cost = parseFloat(item.cost) || 0;
@@ -481,6 +515,13 @@ function serializeCartItemForOrder(item, options = {}) {
                 additionalHourRate: parseFloat(timer.additionalHourRate) || serializedItem.additionalHourRate
             }))
             : [];
+    }
+
+    if (item._grabioEventEntryProduct) {
+        serializedItem._grabioEventEntryProduct = true;
+    }
+    if (item._grabioEventId) {
+        serializedItem._grabioEventId = item._grabioEventId;
     }
     
     return serializedItem;
@@ -774,6 +815,18 @@ async function processPayment() {
 async function completeSaleWithPayment(paymentInfo) {
     try {
         console.log('🔄 Starting completeSaleWithPayment...', paymentInfo);
+
+        if (typeof validateGrabioEventSaleBeforeCheckout === 'function') {
+            const validation = validateGrabioEventSaleBeforeCheckout({
+                stage: 'complete',
+                guestName: document.getElementById('customer-name')?.value
+            });
+            if (!validation.ok) {
+                alert(validation.message);
+                document.getElementById('customer-name')?.focus();
+                return;
+            }
+        }
         
         const user = getCurrentUser ? getCurrentUser() : null;
         
@@ -788,26 +841,31 @@ async function completeSaleWithPayment(paymentInfo) {
         }
         
         // Get customer info from payment modal
-        const customerName = document.getElementById('customer-name')?.value.trim() || null;
-        const customerPhone = document.getElementById('customer-phone')?.value.trim() || null;
+        const customerName =
+            document.getElementById('customer-name')?.value.trim() || 'Walk-in Customer';
+        const customerPhone = document.getElementById('customer-phone')?.value.trim() || '';
         console.log('👤 Customer info:', { customerName, customerPhone });
         
-        // Build customerInfo object if customer data exists
-        const customerInfo = (customerName || customerPhone) ? {
+        const customerInfo = {
             name: customerName,
-            phone: customerPhone
-        } : null;
+            phone: customerPhone || null
+        };
         
         // Generate sequential receipt number
         const receiptNumber = await getNextSaleReceiptNumber();
         console.log('🧾 Receipt number:', receiptNumber);
+
+        const saleItems =
+            typeof prepareGrabioEventSaleItems === 'function'
+                ? prepareGrabioEventSaleItems(cart.map((item) => serializeCartItemForOrder(item, { includeCost: true })))
+                : cart.map((item) => serializeCartItemForOrder(item, { includeCost: true }));
         
         const saleData = {
             id: Date.now(),
             timestamp: new Date().toISOString(),
             date: new Date().toLocaleDateString(),
             receiptNumber: receiptNumber,
-            items: cart.map(item => serializeCartItemForOrder(item, { includeCost: true })),
+            items: saleItems,
             totals: {
                 subtotal: paymentSubtotal,
                 tax: paymentTax,
@@ -833,6 +891,12 @@ async function completeSaleWithPayment(paymentInfo) {
                 role: user.role
             } : null
         };
+
+        if (typeof applyGrabioEventSaleMetadataAsync === 'function') {
+            await applyGrabioEventSaleMetadataAsync(saleData);
+        } else if (typeof applyGrabioEventSaleMetadata === 'function') {
+            applyGrabioEventSaleMetadata(saleData);
+        }
         
         console.log('💾 Attempting to save sale with customer:', customerInfo);
         
@@ -854,7 +918,49 @@ async function completeSaleWithPayment(paymentInfo) {
 
             await commit();
 
-            // Queue sync only after the transaction commits successfully
+            if (typeof finalizeGrabioEventSale === 'function') {
+                await finalizeGrabioEventSale({ ...saleData, id: saleId }, saleId);
+            }
+
+            if (typeof ensureGrabioSaleIdentity === 'function') {
+                await ensureGrabioSaleIdentity({ ...saleData, id: saleId }, saleId);
+                saleData.id = saleId;
+                saleData.localSaleId = saleData.localSaleId || (typeof getGrabioLocalSaleId === 'function'
+                    ? getGrabioLocalSaleId({ ...saleData, id: saleId })
+                    : null);
+            }
+
+            if (typeof pushGrabioOrder === 'function') {
+                try {
+                    const grabioResult = await pushGrabioOrder({ ...saleData, id: saleId, sqliteId: saleId });
+                    saleData.localSaleId = grabioResult.localSaleId || saleData.localSaleId;
+                    saleData.grabioInvoiceNumber =
+                        grabioResult.invoiceNumber ||
+                        saleData.grabioInvoiceNumber ||
+                        null;
+                    saleData.grabioSyncStatus =
+                        grabioResult.success && saleData.grabioInvoiceNumber ? 'synced' : 'pending';
+                    if (typeof applyGrabioOrderTicketToSale === 'function') {
+                        applyGrabioOrderTicketToSale(saleData, grabioResult);
+                    }
+                    if (grabioResult?.queued && typeof showNotification === 'function') {
+                        const inv =
+                            saleData.grabioInvoiceNumber ||
+                            (typeof getGrabioInvoiceDisplay === 'function'
+                                ? getGrabioInvoiceDisplay(saleData)
+                                : 'pending sync');
+                        showNotification(
+                            `Sale saved — Grabio ${inv}`,
+                            'info'
+                        );
+                    }
+                } catch (grabioError) {
+                    console.error('[Grabio] Sale sync before receipt failed:', grabioError);
+                    saleData.grabioSyncStatus = 'pending';
+                }
+            }
+
+            // Queue VPS sync only after the transaction commits successfully
             if (typeof addToSyncQueue === 'function') {
                 addToSyncQueue('INSERT', 'sales', { ...saleData, id: saleId });
             }
@@ -874,6 +980,9 @@ async function completeSaleWithPayment(paymentInfo) {
                 clearCartStorage();
             } else {
                 saveCartToStorage();
+            }
+            if (typeof clearGrabioCurrentSaleEventLink === 'function') {
+                clearGrabioCurrentSaleEventLink();
             }
 
             // Clear customer display
@@ -942,7 +1051,8 @@ async function completeSaleWithPayment(paymentInfo) {
                             console.error('⚠️ Activity log failed:', err);
                         }
                     }
-                })()
+                })(),
+                Promise.resolve()
             ]).catch(err => console.error('⚠️ Background task error:', err));
             
             // Invalidate reports cache (non-blocking, fire and forget)
@@ -997,6 +1107,15 @@ async function handleCustomerContinue() {
     }
     
     console.log('✅ Customer continue:', { name: customerName, phone: customerPhone, action: pendingPaymentAction });
+
+    if (
+        typeof cartHasGrabioEventEntryProduct === 'function' &&
+        cartHasGrabioEventEntryProduct() &&
+        (!customerName || customerName === 'Walk-in Customer')
+    ) {
+        alert('Guest name is required when selling an event entry ticket.');
+        return;
+    }
     
     // Auto-create phonebook client if phone number provided
     if (customerPhone && customerPhone.length > 0) {

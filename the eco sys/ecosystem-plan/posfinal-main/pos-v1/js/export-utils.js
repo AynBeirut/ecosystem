@@ -102,7 +102,7 @@ async function exportToPDF(data, columns, title, filename, options = {}) {
         const doc = new jsPDF(orientation);
         
         // Get company info from database
-        let companyName = 'AYN BEIRUT POS';
+        let companyName = 'GRABIO POS';
         try {
             const companyInfo = await runQuery('SELECT * FROM company_info WHERE id = 1');
             if (companyInfo && companyInfo.length > 0 && companyInfo[0].companyName) {
@@ -142,7 +142,7 @@ async function exportToPDF(data, columns, title, filename, options = {}) {
             startY: startY,
             theme: 'grid',
             headStyles: {
-                fillColor: [28, 117, 188], // Ayn Blue
+                fillColor: [13, 148, 136], // Grabio Teal
                 textColor: 255,
                 fontStyle: 'bold',
                 fontSize: 10
@@ -165,9 +165,9 @@ async function exportToPDF(data, columns, title, filename, options = {}) {
                     pageHeight - 10
                 );
                 
-                // Add "Powered by Ayn Beirut POS" in footer center
+                // Add Grabio POS branding in the footer center
                 doc.text(
-                    'Powered by Ayn Beirut POS',
+                    'Powered by Grabio POS',
                     pageSize.width / 2,
                     pageHeight - 10,
                     { align: 'center' }
@@ -264,7 +264,7 @@ async function exportToExcel(data, columns, filename, sheetName = 'Sheet1') {
         window.XLSX.utils.book_append_sheet(wb, ws, sheetName);
         
         // Get company info for metadata
-        let companyName = 'Ayn Beirut POS';
+        let companyName = 'Grabio POS';
         try {
             const companyInfo = await runQuery('SELECT * FROM company_info WHERE id = 1');
             if (companyInfo && companyInfo.length > 0 && companyInfo[0].companyName) {

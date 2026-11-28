@@ -208,6 +208,21 @@ function formatServiceTimer(elapsedHours) {
 // PRODUCT RENDERING
 // ===================================
 
+function getPosProductAvailabilityRank(product) {
+    if (!product) return 1;
+    const isService = product.type === 'service';
+    let stock = parseFloat(product.stock);
+    if (!Number.isFinite(stock)) stock = 0;
+
+    if (product.has_recipe && window.db && typeof window.calculateComposedProductStock === 'function') {
+        stock = window.calculateComposedProductStock(product.id);
+    }
+
+    // Services / tickets stay available (not stock-gated on the menu).
+    if (isService || isGrabioEventEntryProduct?.(product)) return 0;
+    return stock > 0 ? 0 : 1;
+}
+
 function renderProducts(products) {
     const grid = document.getElementById('product-grid');
     if (!grid) {
@@ -216,13 +231,35 @@ function renderProducts(products) {
     }
     
     // Filter out raw materials - they should only appear in inventory/purchases
-    const sellableProducts = products.filter(p => p.type !== 'raw_material');
+    const sellableProducts = products
+        .filter((product) => {
+            if (product.type === 'raw_material') return false;
+            if (typeof isGrabioInventoryProduct === 'function' && isGrabioInventoryProduct(product)) {
+                return false;
+            }
+            if (typeof shouldShowGrabioEventEntryProductOnMenu === 'function') {
+                return shouldShowGrabioEventEntryProductOnMenu(product);
+            }
+            return true;
+        })
+        .slice()
+        .sort((a, b) => {
+            const rankDiff = getPosProductAvailabilityRank(a) - getPosProductAvailabilityRank(b);
+            if (rankDiff !== 0) return rankDiff;
+            return String(a.name || '').localeCompare(String(b.name || ''), undefined, {
+                sensitivity: 'base'
+            });
+        });
     
     console.log('🔄 Rendering', sellableProducts.length, 'products (filtered out', products.length - sellableProducts.length, 'raw materials)');
     grid.innerHTML = '';
     
     if (sellableProducts.length === 0) {
-        grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #888;"><div style="font-size: 48px; margin-bottom: 20px;">📦</div><p>No products available</p><p style="font-size: 14px; margin-top: 10px;">Click Admin Panel (⚙️) to add products</p></div>';
+        const signedIn = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+        const emptyHint = signedIn && signedIn.role === 'cashier'
+            ? 'Open the menu and choose Add product'
+            : 'Click Admin Panel (⚙️) to add products';
+        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #888;"><div style="font-size: 48px; margin-bottom: 20px;">📦</div><p>No products available</p><p style="font-size: 14px; margin-top: 10px;">${emptyHint}</p></div>`;
         return;
     }
     
@@ -608,7 +645,16 @@ function searchProducts(query) {
     query = query.toLowerCase().trim();
     
     // Filter out raw materials first
-    let filtered = PRODUCTS.filter(p => p.type !== 'raw_material');
+    let filtered = PRODUCTS.filter((product) => {
+        if (product.type === 'raw_material') return false;
+        if (typeof isGrabioInventoryProduct === 'function' && isGrabioInventoryProduct(product)) {
+            return false;
+        }
+        if (typeof shouldShowGrabioEventEntryProductOnMenu === 'function') {
+            return shouldShowGrabioEventEntryProductOnMenu(product);
+        }
+        return true;
+    });
     
     // Filter by category (case-insensitive comparison)
     if (currentCategory !== 'all') {
@@ -686,54 +732,6 @@ function loadCategoriesFromProducts() {
         });
     });
 }
-
-// ===================================
-// CUSTOMER SELECTION MODAL
-// ===================================
-
-/**
- * Open customer selection modal
- */
-function openCustomerSelectionModal() {
-    if (cart.length === 0) {
-        showNotification('Empty Cart', 'Add items to cart first', 'warning');
-        return;
-    }
-    
-    const modal = document.getElementById('customer-selection-modal');
-    if (!modal) {
-        console.error('❌ Customer selection modal not found in DOM');
-        return;
-    }
-    
-    // Clear inputs
-    const nameInput = document.getElementById('pre-customer-name');
-    const phoneInput = document.getElementById('pre-customer-phone');
-    if (nameInput) nameInput.value = '';
-    if (phoneInput) phoneInput.value = '';
-    
-    // Open modal
-    modal.classList.add('show');
-    
-    // Focus name input
-    setTimeout(() => {
-        if (nameInput) nameInput.focus();
-    }, 300);
-}
-
-/**
- * Close customer selection modal
- */
-function closeCustomerSelectionModal() {
-    const modal = document.getElementById('customer-selection-modal');
-    if (modal) {
-        modal.classList.remove('show');
-    }
-}
-
-// Export to window for payment.js to use
-window.openCustomerSelectionModal = openCustomerSelectionModal;
-window.closeCustomerSelectionModal = closeCustomerSelectionModal;
 
 // ===================================
 // CHECKOUT

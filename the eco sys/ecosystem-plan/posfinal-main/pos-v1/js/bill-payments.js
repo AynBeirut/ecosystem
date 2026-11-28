@@ -575,7 +575,7 @@ async function generateBillReceipt(payment) {
             </head>
             <body>
                 <div class="header">
-                    <div class="company-name">${company.companyName || 'Ayn Beirut POS'}</div>
+                    <div class="company-name">${company.companyName || 'Grabio POS'}</div>
                     <div class="company-details">
                         ${company.phone ? `Tel: ${company.phone}<br>` : ''}
                         ${company.email ? `Email: ${company.email}<br>` : ''}
@@ -639,7 +639,7 @@ async function generateBillReceipt(payment) {
 
                 <div class="footer">
                     <div>Thank you for your payment!</div>
-                    <div style="margin-top: 5px;">Powered by Ayn Beirut POS</div>
+                    <div style="margin-top: 5px;">Powered by Grabio POS</div>
                 </div>
             </body>
             </html>

@@ -475,7 +475,7 @@ function showInstallationOptions(existingData, platform, resolve) {
     
     modal.innerHTML = `
         <div style="background: #1a1a2e; padding: 40px; border-radius: 12px; max-width: 550px; text-align: center; color: white; box-shadow: 0 0 50px rgba(76,175,80,0.3);">
-            <h1 style="color: #4CAF50; margin-bottom: 20px; font-size: 28px;">🏪 AYN BEIRUT POS</h1>
+            <h1 style="color: #0D9488; margin-bottom: 20px; font-size: 28px;">GRABIO POS</h1>
             <h2 style="margin-bottom: 20px; font-size: 22px;">Installation Type</h2>
             <p style="color: #aaa; margin-bottom: 10px; font-size: 14px;">${dataInfo}</p>
             <p style="color: #ff9800; margin-bottom: 30px; font-size: 14px;">⚠️ Choose carefully - this affects your data!</p>
@@ -879,10 +879,16 @@ async function electronSave(dbName, data) {
         console.log('✅ Pre-save validation passed');
         
         // Save to file system (with atomic write in electron-main.js)
-        const saveResult = await window.electronAPI.saveDatabase(data);
+        const saveResult = await window.electronAPI.saveDatabase(dataArray);
         
         if (!saveResult.success) {
             throw new Error(saveResult.error);
+        }
+
+        if (saveResult.size !== dataArray.length) {
+            throw new Error(
+                `Electron database size verification failed: wrote ${saveResult.size}, expected ${dataArray.length}`
+            );
         }
         
         console.log(`✅ Database saved to: ${saveResult.path} (${sizeInMB.toFixed(2)}MB)`);
@@ -1071,6 +1077,12 @@ async function saveToStorage(dbName, data) {
                 throw new Error('No storage method available');
         }
     } catch (error) {
+        // Electron is the durable desktop store. A localStorage fallback can
+        // exceed quota and must never make a failed disk save look successful.
+        if (currentStorageType === STORAGE_TYPES.ELECTRON_FS) {
+            throw error;
+        }
+
         // Try fallback storage
         console.warn(`Primary storage failed, attempting fallback...`);
         

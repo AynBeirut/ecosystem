@@ -123,7 +123,10 @@ class PageNavigationController {
             },
             'admin-dashboard': () => {
                 const adminModal = document.getElementById('admin-dashboard-modal');
-                if (adminModal) adminModal.style.display = 'none';
+                if (adminModal) {
+                    adminModal.classList.remove('show', 'active');
+                    adminModal.style.display = 'none';
+                }
             },
             'sales-reports': () => {
                 const reportsModal = document.getElementById('reports-modal');
@@ -153,6 +156,7 @@ class PageNavigationController {
             'pos-main': () => {
                 const posApp = document.getElementById('pos-app');
                 if (posApp) {
+                    posApp.classList.remove('d-none');
                     posApp.style.display = 'flex';
                     posApp.style.visibility = 'visible';
                 }

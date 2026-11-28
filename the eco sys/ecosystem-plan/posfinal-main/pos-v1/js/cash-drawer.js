@@ -177,9 +177,16 @@ async function closeCashShift(closingCashData) {
             SELECT COALESCE(SUM(json_extract(totals, '$.total')), 0) as total
             FROM sales
             WHERE timestamp >= ? AND timestamp <= ?
+              AND (paymentMethod IS NULL OR UPPER(paymentMethod) != 'REFUND')
         `, [currentShift.openTime, Date.now()]);
         
-        const totalSales = salesResult[0]?.total || 0;
+        const refundsResult = runQuery(`
+            SELECT COALESCE(SUM(refundAmount), 0) as total
+            FROM refunds
+            WHERE timestamp >= ? AND timestamp <= ?
+        `, [currentShift.openTime, Date.now()]);
+        
+        const totalSales = (salesResult[0]?.total || 0) - (refundsResult[0]?.total || 0);
         
         // Update shift record
         await runExec(`

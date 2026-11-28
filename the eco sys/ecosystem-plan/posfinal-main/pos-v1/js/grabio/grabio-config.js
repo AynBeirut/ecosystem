@@ -4,7 +4,7 @@
 // ===================================
 
 const GRABIO_API_BASE =
-    'https://us-central1-market-flow-7b074.cloudfunctions.net/api';
+    'https://api-5nbn2jdbxa-uc.a.run.app';
 
 /** app_settings keys (category: grabio) */
 const GRABIO_SETTING_KEYS = {

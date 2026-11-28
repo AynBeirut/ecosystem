@@ -1652,6 +1652,12 @@ function renderRecentSales(sales) {
                     const itemCount = items.length;
                     const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
                     const receiptNum = sale.receiptNumber || 'N/A';
+                    const grabioLabel = typeof getGrabioInvoiceDisplay === 'function'
+                        ? getGrabioInvoiceDisplay(sale)
+                        : 'pending sync';
+                    const ticketLabel = typeof getGrabioDisplayTicket === 'function'
+                        ? getGrabioDisplayTicket(sale)
+                        : receiptNum;
                     
                     // Calculate cost, revenue, and profit (only for displayed items)
                     const metrics = calculateItemMetrics(items);
@@ -1705,8 +1711,9 @@ function renderRecentSales(sales) {
                         <tr class="sale-row" onclick="toggleSaleDetails(${index})">
                             <td>
                                 <div class="receipt-number" style="font-family: monospace; font-weight: 600; color: var(--color-primary);">
-                                    ${receiptNum}
+                                    ${ticketLabel}
                                 </div>
+                                <div style="font-size: 11px; color: #555;">${grabioLabel}</div>
                             </td>
                             <td>
                                 <div class="sale-datetime">
@@ -2058,7 +2065,50 @@ async function deleteSaleFromReport(saleId) {
     }
     
     try {
-        // Delete from database
+        const rows = typeof runQuery === 'function'
+            ? runQuery('SELECT * FROM sales WHERE id = ?', [saleId])
+            : [];
+        const sale = rows && rows[0] ? rows[0] : null;
+        if (sale && typeof queueGrabioVoid === 'function') {
+            if (typeof ensureGrabioSaleIdentity === 'function') {
+                await ensureGrabioSaleIdentity(sale, sale.id);
+            }
+            const localSaleId = typeof getGrabioLocalSaleId === 'function'
+                ? getGrabioLocalSaleId(sale)
+                : String(sale.localSaleId || '');
+            if (!localSaleId) {
+                console.warn('[Grabio] Delete skipped void sync — missing localSaleId');
+            } else {
+                const voidResult = await queueGrabioVoid({
+                    localSaleId,
+                    displayTicket: typeof getGrabioDisplayTicket === 'function'
+                        ? getGrabioDisplayTicket(sale)
+                        : String(sale.receiptNumber || sale.id),
+                    reason: 'pos_delete',
+                    timestamp: new Date().toISOString()
+                });
+                if (voidResult && voidResult.reason === 'void_endpoint_missing') {
+                    console.warn('[Grabio] Void endpoint missing. Outbox payload:', voidResult.cloudPayload);
+                }
+            }
+        }
+        if (sale && typeof runExec === 'function') {
+            const notes = (() => {
+                try {
+                    return sale.notes ? (typeof sale.notes === 'object' ? sale.notes : JSON.parse(sale.notes)) : {};
+                } catch (e) {
+                    return {};
+                }
+            })();
+            notes.grabio = { ...(notes.grabio || {}), voided: true, voidedAt: new Date().toISOString() };
+            await runExec('UPDATE sales SET notes = ?, paymentStatus = ? WHERE id = ?', [
+                JSON.stringify(notes),
+                'voided',
+                saleId
+            ]);
+        }
+
+        // Delete from local reports after void is queued
         await runExec('DELETE FROM sales WHERE id = ?', [saleId]);
         
         // Log activity

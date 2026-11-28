@@ -129,7 +129,7 @@ window.loadModuleOnDemand = loadModuleOnDemand;
 // App startup sequence - SHOW UI IMMEDIATELY
 async function startApp() {
     try {
-        console.log('🚀 Starting Ayn Beirut POS...');
+        console.log('🚀 Starting Grabio POS...');
         updateLoadingStatus('Initializing database...');
         
         // CRITICAL: Initialize database FIRST
@@ -274,6 +274,12 @@ async function loadFeaturesProgressively() {
             try { if (typeof initProductManagement === 'function') initProductManagement(); } catch (e) { console.warn('initProductManagement failed:', e); }
             try { if (typeof initInventory === 'function') initInventory(); } catch (e) { console.warn('initInventory failed:', e); }
             try { if (typeof initPayment === 'function') initPayment(); } catch (e) { console.warn('initPayment failed:', e); }
+            try {
+                if (typeof initGrabioEventState === 'function') await initGrabioEventState();
+                if (typeof refreshGrabioEventState === 'function') {
+                    refreshGrabioEventState({ silent: true }).catch(() => {});
+                }
+            } catch (e) { console.warn('initGrabioEventState failed:', e); }
             try { if (typeof initReports === 'function') await initReports(); } catch (e) { console.warn('initReports failed:', e); }
             try { if (typeof initAdminDashboard === 'function') initAdminDashboard(); } catch (e) { console.warn('initAdminDashboard failed:', e); }
             try { if (typeof initPurchases === 'function') initPurchases(); } catch (e) { console.warn('initPurchases failed:', e); }
@@ -295,6 +301,8 @@ async function loadFeaturesProgressively() {
         console.error('Progressive loading error:', error);
         showProgressNotification('Some features may be limited', 'warning');
     }
+
+    try { if (typeof initSettingsPage === 'function') initSettingsPage(); } catch (e) { console.warn('initSettingsPage failed:', e); }
 }
 
 /**
@@ -373,7 +381,10 @@ function hideLoadingScreen() {
     const posApp = document.getElementById('pos-app');
     
     loadingScreen.classList.add('hidden');
-    posApp.style.display = 'flex';
+    if (posApp) {
+        posApp.classList.remove('d-none');
+        posApp.style.display = 'flex';
+    }
     
     // Remove loading screen after animation
     setTimeout(() => {
@@ -656,8 +667,8 @@ if (document.readyState === 'loading') {
 // CONSOLE BRANDING
 // ===================================
 
-console.log('%c AYN BEIRUT POS ', 'background: linear-gradient(135deg, #1C75BC, #00C2FF); color: white; font-size: 20px; font-weight: bold; padding: 10px 20px; border-radius: 5px;');
-console.log('%c Tech made in Beirut, deployed worldwide ', 'color: #00C2FF; font-size: 12px; font-weight: 600;');
+console.log('%c GRABIO POS ', 'background: linear-gradient(135deg, #0B1220, #0D9488); color: white; font-size: 20px; font-weight: bold; padding: 10px 20px; border-radius: 5px;');
+console.log('%c Your business, connected ', 'color: #14B8A6; font-size: 12px; font-weight: 600;');
 console.log('%c Version 1.0.0 - MVP ', 'color: #C9D1D9; font-size: 10px;');
 console.log('');
 

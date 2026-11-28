@@ -486,7 +486,7 @@ function checkPermission(action) {
     const role = currentUser.role || 'cashier';
     
     const permissions = {
-        cashier: ['view_products', 'create_sale', 'view_customers'],
+        cashier: ['view_products', 'create_simple_product', 'create_sale', 'view_customers'],
         manager: ['view_products', 'edit_products', 'manage_stock', 'create_sale', 'view_customers', 'manage_customers', 'view_reports'],
         admin: ['*'] // All permissions
     };
