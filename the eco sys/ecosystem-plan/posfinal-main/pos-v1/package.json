@@ -1,24 +1,25 @@
 {
-  "name": "ayn-beirut-pos",
-  "productName": "Ayn Beirut POS",
-  "version": "1.0.2",
-  "description": "Point of Sale System - Offline PWA with Electron Desktop Support",
+  "name": "grabio-pos",
+  "productName": "Grabio POS",
+  "version": "1.1.11",
+  "description": "Point of Sale System - Offline-first with Cloud Sync",
   "main": "electron-main.js",
-  "author": "AynBeirut",
+  "author": "Grabio",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
     "build": "electron-builder --win",
     "build:mac": "electron-builder --mac",
+    "build:mas": "electron-builder --mac mas -c.appId=space.grabio.pos",
     "build:linux": "electron-builder --linux",
     "build:all": "electron-builder -mwl",
     "dist": "electron-builder"
   },
   "build": {
-    "appId": "com.aynbeirut.pos",
-    "productName": "Ayn Beirut POS",
-    "copyright": "Copyright © 2025 AynBeirut",
+    "appId": "com.grabio.pos",
+    "productName": "Grabio POS",
+    "copyright": "Copyright © 2026 Grabio",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -36,14 +37,14 @@
         "nsis"
       ],
       "icon": "build/icon.png",
-      "artifactName": "${productName}-${version}-win.${ext}"
+      "artifactName": "Grabio-POS-${version}-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Ayn Beirut POS",
+      "shortcutName": "Grabio POS",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeader": "build/icon.png",
@@ -51,9 +52,8 @@
     },
     "publish": [
       {
-        "provider": "github",
-        "owner": "AynBeirut",
-        "repo": "posfinal"
+        "provider": "generic",
+        "url": "https://api-5nbn2jdbxa-uc.a.run.app/pos/updates"
       }
     ],
     "mac": {
@@ -64,29 +64,44 @@
       "icon": "build/icon.icns",
       "category": "public.app-category.business"
     },
+    "mas": {
+      "identity": "Anwar Abou Hassan (H4T4QUZG2B)",
+      "entitlements": "build/entitlements.mas.plist",
+      "entitlementsInherit": "build/entitlements.mas.inherit.plist",
+      "provisioningProfile": "build/grabio-pos-mac.provisionprofile",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "type": "distribution",
+      "timestamp": "none",
+      "category": "public.app-category.business"
+    },
     "linux": {
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "build/icon.png",
       "category": "Office",
-      "description": "Point of Sale System for Ayn Beirut Restaurant",
+      "description": "Grabio Point of Sale System",
       "desktop": {
-        "Name": "Ayn Beirut POS",
-        "Comment": "Restaurant Point of Sale System",
+        "Name": "Grabio POS",
+        "Comment": "Point of Sale System with Cloud Sync",
         "Categories": "Office;Finance;",
         "Terminal": false
       },
-      "maintainer": "AynBeirut <contact@aynbeirut.com>",
-      "vendor": "AynBeirut",
-      "synopsis": "Modern POS system with offline support"
+      "maintainer": "Grabio <support@grabio.space>",
+      "vendor": "Grabio",
+      "synopsis": "Modern POS system with cloud sync"
     }
   },
   "dependencies": {

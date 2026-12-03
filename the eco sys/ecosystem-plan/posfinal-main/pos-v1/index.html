@@ -1,16 +1,17 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="Ayn Beirut POS - Modern point of sale system">
-    <meta name="theme-color" content="#0A0F1C">
+    <meta name="description" content="Grabio POS - Fast, reliable point of sale">
+    <meta name="theme-color" content="#0D9488">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:;">
     <link rel="apple-touch-icon" href="build/icon.png">
-    <title>Ayn Beirut POS</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <title>Grabio POS</title>
     
     <!-- Poppins Font -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,9 +19,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
     
     <!-- Styles -->
-    <link rel="stylesheet" href="css/styles.css?v=5">
+    <link rel="stylesheet" href="css/styles.css?v=25">
     <link rel="stylesheet" href="css/themes.css">
     <link rel="stylesheet" href="css/ui-ux-standards.css">
+    <link rel="stylesheet" href="css/grabio-brand.css?v=9">
     
     <!-- Virtual Keyboard for Touch Screens -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/simple-keyboard@latest/build/css/index.css">
@@ -41,10 +43,10 @@
     <div id="loading-screen" class="loading-screen">
         <div class="loading-container">
             <div class="logo-placeholder">
-                <img src="icon.png" alt="AynBeirut Logo" class="logo-img-large">
+                <img src="icon.png" alt="Grabio logo" class="logo-img-large">
             </div>
-            <h1>AYN BEIRUT</h1>
-            <p class="tagline">Tech made in Beirut, deployed worldwide</p>
+            <h1><span class="brand-grab">Grab</span><span class="brand-io">io</span></h1>
+            <p class="tagline">Your business, connected</p>
             <div class="spinner-container">
                 <div class="spinner"></div>
             </div>
@@ -58,12 +60,9 @@
         <!-- Header -->
         <header class="pos-header">
             <div class="header-left">
-                <div class="logo">
-                    <img src="icon.png" alt="AynBeirut Logo" class="logo-img-small">
-                </div>
                 <div class="brand-info">
-                    <h1 class="brand-name">AYN BEIRUT</h1>
-                    <p class="brand-tagline">Point of Sale System</p>
+                    <h1 class="brand-name"><span class="brand-grab">Grab</span><span class="brand-io">io</span></h1>
+                    <p class="brand-tagline">Point of sale</p>
                 </div>
             </div>
             <div class="header-center">
@@ -84,6 +83,10 @@
                         <span id="menu-total-badge" class="badge d-none">0</span>
                     </button>
                     <div id="menu-dropdown" class="menu-dropdown d-none">
+                        <button id="add-product-btn" class="menu-dropdown-item" type="button" style="display:none" onclick="openSimpleProductForm()">
+                            <span class="menu-icon">📦</span>
+                            <span>Add product</span>
+                        </button>
                         <button id="cash-drawer-btn" class="menu-dropdown-item">
                             <span class="menu-icon">💵</span>
                             <span>Cash Drawer</span>
@@ -97,6 +100,11 @@
                             <span class="menu-icon">📋</span>
                             <span>Unpaid Orders</span>
                             <span id="unpaid-orders-badge" class="badge d-none">0</span>
+                        </button>
+                        <button id="grabio-online-orders-btn" class="menu-dropdown-item" type="button">
+                            <span class="menu-icon">🛒</span>
+                            <span>Grabio Orders</span>
+                            <span id="grabio-online-orders-badge" class="badge d-none">0</span>
                         </button>
                         <button id="partial-payments-btn" class="menu-dropdown-item" onclick="showPartialPaymentsModal()">
                             <span class="menu-icon">💰</span>
@@ -118,6 +126,7 @@
                         <button id="admin-btn" class="menu-dropdown-item">
                             <span class="menu-icon">⚙️</span>
                             <span>Admin</span>
+                            <span id="grabio-event-expired-menu-badge" class="badge badge-danger d-none">!</span>
                         </button>
                     </div>
                 </div>
@@ -193,6 +202,10 @@
 
                 <div class="cart-footer">
                     <div class="cart-totals">
+                        <div class="total-row cart-discount-row">
+                            <label for="discount-amount">Discount (%)</label>
+                            <input type="number" id="discount-amount" value="0" min="0" max="100" step="1" class="discount-input" aria-label="Discount percent">
+                        </div>
                         <div class="total-row total-final cart-total-header-interactive" id="cart-total-header" onclick="toggleCartDetails()">
                             <span>Total:</span>
                             <span>
@@ -205,10 +218,6 @@
                                 <span>Subtotal:</span>
                                 <span id="subtotal">$0.00</span>
                             </div>
-                            <div class="total-row cart-details-section">
-                                <span>Discount (%):</span>
-                                <input type="number" id="discount-amount" value="0" min="0" max="100" step="1" class="discount-input">
-                            </div>
                             <div class="total-row">
                                 <label class="discount-label">
                                     <input type="checkbox" id="tax-enabled" checked>
@@ -216,6 +225,23 @@
                                 </label>
                                 <span id="tax">$0.00</span>
                             </div>
+                        </div>
+                    </div>
+
+                    <div id="grabio-event-sale-panel" class="grabio-event-sale-panel disabled" style="background:transparent!important;border:1px solid var(--grabio-border,#dcefe9);box-shadow:none;">
+                        <div class="grabio-event-sale-row">
+                            <div class="grabio-event-sale-copy">
+                                <span class="grabio-event-sale-label">Grabio event</span>
+                                <span id="grabio-event-sale-name" class="grabio-event-sale-name">No active event</span>
+                                <span id="grabio-event-package-summary" class="grabio-event-package-line"></span>
+                            </div>
+                            <button id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" type="button" disabled>
+                                OFF
+                            </button>
+                        </div>
+                        <div id="grabio-event-expired-alert" class="grabio-event-expired-alert d-none" role="alert">
+                            <span id="grabio-event-expired-alert-text">Event time passed — close this event</span>
+                            <button type="button" id="grabio-event-close-expired-btn" class="grabio-event-close-expired-btn" onclick="closeGrabioExpiredEventFromAlert()">Close event</button>
                         </div>
                     </div>
 
@@ -265,10 +291,26 @@
                 <!-- Customer Information -->
                 <div class="customer-info-section">
                     <h3>👤 Customer Information</h3>
+                    <div id="grabio-payment-event-box" class="grabio-payment-event-box d-none">
+                        <div class="grabio-payment-event-title">
+                            Event: <strong id="grabio-payment-event-name">—</strong>
+                        </div>
+                        <p id="grabio-payment-event-hint" class="grabio-payment-event-hint">
+                            Guest name is required for event sales.
+                        </p>
+                        <div id="grabio-payment-ticket-block" class="grabio-payment-ticket-block d-none">
+                            <label class="grabio-event-field-label" for="grabio-payment-ticket-number">Already have a ticket? (redeem included items)</label>
+                            <div class="grabio-payment-ticket-row">
+                                <input id="grabio-payment-ticket-number" class="customer-input" type="text" placeholder="Ticket #">
+                                <button id="grabio-payment-ticket-lookup" class="btn btn-secondary" type="button">Lookup</button>
+                            </div>
+                            <div id="grabio-payment-ticket-summary" class="grabio-event-ticket-summary"></div>
+                        </div>
+                    </div>
                     <div class="customer-input-group">
                         <div class="form-group">
-                            <label for="customer-name">Name:</label>
-                            <input type="text" id="customer-name" class="customer-input customer-input-readonly" placeholder="Customer name" readonly>
+                            <label for="customer-name" id="customer-name-label">Name:</label>
+                            <input type="text" id="customer-name" class="customer-input" placeholder="Walk-in or customer name">
                         </div>
                         <div class="form-group">
                             <label for="customer-phone">Phone:</label>
@@ -417,6 +459,7 @@
             </div>
             <div class="modal-body">
                 <p class="modal-text-muted">Enter customer details or select existing customer:</p>
+                <p id="customer-selection-entry-hint" class="modal-text-note grabio-entry-customer-hint d-none"></p>
                 
                 <div class="form-group">
                     <label for="pre-customer-name">Customer Name:</label>
@@ -1266,7 +1309,7 @@
                 </div>
 
                 <!-- Quick Action Cards -->
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; padding: 0 20px;">
+                <div id="product-quick-actions" style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; padding: 0 20px;">
                     <!-- Add Regular Product Card -->
                     <div style="background: rgba(28, 117, 188, 0.1); padding: 20px; border-radius: 8px; border: 2px solid rgba(28, 117, 188, 0.3); cursor: pointer; transition: all 0.2s;" onclick="showAddProductForm()">
                         <div style="font-size: 32px; margin-bottom: 10px;">📦</div>
@@ -1275,7 +1318,7 @@
                     </div>
                     
                     <!-- Create Composed Product Card -->
-                    <div style="background: rgba(255, 152, 0, 0.1); padding: 20px; border-radius: 8px; border: 2px solid rgba(255, 152, 0, 0.3); cursor: pointer; transition: all 0.2s;" onclick="openRecipeBuilder()">
+                    <div id="composed-product-card" style="background: rgba(255, 152, 0, 0.1); padding: 20px; border-radius: 8px; border: 2px solid rgba(255, 152, 0, 0.3); cursor: pointer; transition: all 0.2s;" onclick="openRecipeBuilder()">
                         <div style="font-size: 32px; margin-bottom: 10px;">🍽️</div>
                         <h3 style="margin: 0 0 5px 0; color: #FF9800;">Create Composed Product</h3>
                         <p style="margin: 0; font-size: 13px; color: #8B949E;">Build from raw material ingredients</p>
@@ -1333,13 +1376,9 @@
                                 <small>Wholesale/purchase cost (initial reference only - actual cost calculated from deliveries)</small>
                             </div>
                             
-                            <div class="form-group" style="background: #f0f7ff; padding: 12px; border-radius: 6px; border-left: 4px solid #2196F3;">
-                                <strong style="display: block; margin-bottom: 5px;">📦 Stock Management</strong>
-                                <small style="display: block; color: #555;">
-                                    • Increase stock: Purchases → Receive Delivery<br>
-                                    • Decrease stock: Sales (automatic) or Inventory → Stock Adjustment (damage/loss)<br>
-                                    • Cost is calculated using weighted average from deliveries
-                                </small>
+                            <div class="form-group">
+                                <label for="product-stock-input">Starting stock</label>
+                                <input type="number" id="product-stock-input" name="product-stock" step="1" min="0" value="1" placeholder="1">
                             </div>
                         </div>
                         
@@ -1630,7 +1669,7 @@
                 </div>
                 
                 <!-- Product List -->
-                <div class="product-list-section">
+                <div id="product-list-section" class="product-list-section">
                     <div class="product-list-header">
                         <h3>All Products (<span id="product-count">0</span>)</h3>
                         <div class="product-list-actions" style="display: flex; gap: 8px;">
@@ -1650,7 +1689,7 @@
                 </div>
                 
                 <!-- Database Management Section -->
-                <div class="database-management-section" style="margin-top: 20px; border-top: 2px solid rgba(255,255,255,0.1); padding-top: 20px;">
+                <div id="database-management-section" class="database-management-section" style="margin-top: 20px; border-top: 2px solid rgba(255,255,255,0.1); padding-top: 20px;">
                     <div class="product-list-header">
                         <h3>🗄️ Database Management</h3>
                     </div>
@@ -2102,6 +2141,17 @@
     </div>
 
     <!-- Unpaid Orders Modal -->
+    <div id="grabio-online-orders-modal" class="modal" style="display:none;">
+        <div class="modal-content" style="max-width: 960px; width: 95%;">
+            <div class="modal-header">
+                <h2>Grabio platform orders</h2>
+                <button type="button" class="modal-close" onclick="closeGrabioOnlineOrdersModal()">&times;</button>
+            </div>
+            <p style="font-size:13px;color:#666;margin:0 16px 12px;">Web / V·POS sales from Grabio Admin — paid, partial, and unpaid. Updates on heartbeat and every 45s.</p>
+            <div id="grabio-online-orders-body" style="max-height: 60vh; overflow:auto; padding: 0 16px 16px;"></div>
+        </div>
+    </div>
+
     <div id="unpaid-orders-modal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -2142,7 +2192,7 @@
 
     <!-- Settings Modal (Dev Level - Ctrl+Shift+S) -->
     <div id="settings-modal" class="modal">
-        <div class="modal-content">
+        <div class="modal-content" style="max-height: 90vh; overflow-y: auto;">
             <div class="modal-header">
                 <h2>⚙️ Developer Settings</h2>
                 <button class="modal-close" id="close-settings-modal">&times;</button>
@@ -2150,45 +2200,10 @@
             
             <div style="padding: var(--space-lg);">
                 <div style="background: rgba(255, 193, 7, 0.1); border-left: 4px solid #ffc107; padding: 12px; margin-bottom: 20px; border-radius: 4px;">
-                    <strong>⚠️ Developer Access Only - Ayn Beirut Internal</strong>
-                    <p style="margin: 5px 0 0 0; font-size: 0.9em; opacity: 0.8;">These settings control VPS sync and app configuration.</p>
+                    <strong>⚠️ Developer Access Only - Grabio Internal</strong>
+                    <p style="margin: 5px 0 0 0; font-size: 0.9em; opacity: 0.8;">Backup, sync, and database settings.</p>
                 </div>
                 
-                <!-- VPS Configuration -->
-                <div class="settings-section">
-                    <h3 style="margin-bottom: 15px;">🌐 VPS Configuration</h3>
-                    
-                    <div class="form-group">
-                        <label for="vps-endpoint">VPS Endpoint URL</label>
-                        <input type="url" id="vps-endpoint" placeholder="https://api.yourserver.com">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="api-key">API Key</label>
-                        <div style="display: flex; gap: 8px;">
-                            <input type="password" id="api-key" placeholder="Enter API key" style="flex: 1;">
-                            <button id="toggle-api-key" class="btn-text" style="padding: 8px 12px;">👁️</button>
-                        </div>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="branch-id">Branch ID</label>
-                        <input type="text" id="branch-id" placeholder="branch-001">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="app-mode">App Mode</label>
-                        <select id="app-mode">
-                            <option value="sub">Sub Branch (Send to Main)</option>
-                            <option value="main">Main Branch (Receive All)</option>
-                        </select>
-                    </div>
-                    
-                    <div style="display: flex; gap: 10px; margin-top: 15px;">
-                        <button id="test-connection-btn" class="btn-secondary">Test Connection</button>
-                        <div id="connection-status" class="connection-status">Not tested</div>
-                    </div>
-                </div>
                 
                 <!-- Sync Settings -->
                 <div class="settings-section" style="margin-top: 25px;">
@@ -2229,11 +2244,11 @@
                     <h3 style="margin-bottom: 15px;">📤 Database Export/Import</h3>
                     <p style="font-size: 13px; opacity: 0.7; margin-bottom: 15px;">Export creates a downloadable backup. Import replaces current database.</p>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button id="export-database-btn" class="btn-secondary" style="flex: 1; min-width: 200px;">
-                            <span style="font-size: 16px;">📤</span> Export Database (.sqlite)
+                        <button id="export-database-btn" style="flex: 1; min-width: 200px; padding: 12px 16px; border-radius: 8px; border: 1px solid #444; background: #2a2a3a; color: #fff; cursor: pointer; font-size: 0.95em;">
+                            📤 Export Database (.sqlite)
                         </button>
-                        <button id="import-database-btn" class="btn-secondary" style="flex: 1; min-width: 200px;">
-                            <span style="font-size: 16px;">📥</span> Import Database
+                        <button id="import-database-btn" style="flex: 1; min-width: 200px; padding: 12px 16px; border-radius: 8px; border: 1px solid #444; background: #2a2a3a; color: #fff; cursor: pointer; font-size: 0.95em;">
+                            📥 Import Database
                         </button>
                         <input type="file" id="database-import-file" accept=".sqlite,.db" style="display: none;">
                     </div>
@@ -2252,6 +2267,46 @@
                     <p id="backup-path-status" style="font-size: 12px; margin-top: 10px; color: #666;"></p>
                 </div>
                 
+                <!-- Grabio Full Data Sync -->
+                <div class="settings-section" style="margin-top: 25px;">
+                    <h3 style="margin-bottom: 15px;">☁️ Sync All Data to Grabio</h3>
+                    <p id="grabio-migrate-info" style="font-size: 13px; opacity: 0.7; margin-bottom: 15px;">Push all local data (products, customers, suppliers, purchases, expenses, orders) to your Grabio account.</p>
+                    <div id="grabio-settings-migrate-progress" style="display: none; margin-bottom: 12px;">
+                        <div style="background: rgba(255,255,255,0.1); border-radius: 8px; height: 8px; overflow: hidden; margin-bottom: 8px;">
+                            <div id="grabio-settings-migrate-bar" style="height: 100%; width: 0%; background: #0d6efd; transition: width 0.3s;"></div>
+                        </div>
+                        <p id="grabio-settings-migrate-status" style="font-size: 0.85em; margin: 0; opacity: 0.7;">Preparing...</p>
+                    </div>
+                    <div id="grabio-settings-migrate-result" style="display: none; margin-bottom: 12px; padding: 12px; border-radius: 8px; background: rgba(39,174,96,0.1); border: 1px solid rgba(39,174,96,0.3);"></div>
+                    <button id="grabio-settings-migrate-btn" onclick="startMigrationFromSettings();" style="width: 100%; padding: 12px 16px; border-radius: 8px; border: none; background: #0d6efd; color: #fff; cursor: pointer; font-size: 0.95em; font-weight: 600;">
+                        ☁️ Sync All Data to Grabio
+                    </button>
+                </div>
+
+                <!-- Grabio Customer Repair -->
+                <div class="settings-section" style="margin-top: 25px;">
+                    <h3 style="margin-bottom: 15px;">🧩 Repair Customer Data</h3>
+                    <p id="grabio-customer-repair-info" style="font-size: 13px; opacity: 0.7; margin-bottom: 15px;">Dry-run first, then safely patch existing Grabio orders that are missing customer metadata.</p>
+                    <div id="grabio-customer-repair-result" style="display: none; margin-bottom: 12px; padding: 12px; border-radius: 8px; background: rgba(13,148,136,0.1); border: 1px solid rgba(13,148,136,0.3);"></div>
+                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+                        <button id="grabio-customer-repair-dryrun-btn" onclick="startCustomerRepairDryRun();" style="width: 100%; padding: 12px 16px; border-radius: 8px; border: none; background: #0d9488; color: #fff; cursor: pointer; font-size: 0.95em; font-weight: 600;">
+                            Scan / Dry Run
+                        </button>
+                        <button id="grabio-customer-repair-apply-btn" onclick="applyCustomerRepairFromSettings();" disabled style="width: 100%; padding: 12px 16px; border-radius: 8px; border: none; background: #64748b; color: #fff; cursor: not-allowed; font-size: 0.95em; font-weight: 600;">
+                            Apply Repair
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Database Management (Dev Only) -->
+                <div class="settings-section" style="margin-top: 25px;">
+                    <h3 style="margin-bottom: 15px;">🗄️ Database Management</h3>
+                    <p style="font-size: 13px; opacity: 0.7; margin-bottom: 15px;">Rollback, schema info, and advanced database operations.</p>
+                    <button onclick="openDatabaseFromSettings();" style="width: 100%; padding: 12px 16px; border-radius: 8px; border: 1px solid #444; background: #2a2a3a; color: #fff; cursor: pointer; font-size: 0.95em;">
+                        🗄️ Open Database Management →
+                    </button>
+                </div>
+
                 <!-- Actions -->
                 <div style="display: flex; gap: 10px; margin-top: 25px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
                     <button id="save-settings-btn" class="btn-primary">💾 Save Settings</button>
@@ -2301,29 +2356,25 @@
                             <p id="stat-last-sync" class="stat-value">Never</p>
                         </div>
                     </div>
-                    <div class="stat-card" style="margin-top: 20px; display: block; width: 100%;">
+                    <div class="stat-card admin-operations-card">
                         <h3>🧰 Admin Operations</h3>
-                        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px;">
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('company')">🏢 Company Info</button>
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('users')">👥 Users</button>
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('phonebook')">📞 Phonebook</button>
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('reports')">📊 Reports</button>
-                        </div>
-                        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px;">
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('balance')">💰 Balance</button>
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('logs')">📋 Activity Logs</button>
-                            <button class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="loadAdminTab('database')">💾 Database</button>
-                        </div>
-                        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px;">
-                            <button id="bills-btn" class="btn btn-secondary" style="min-width: 0; width: 100%;" onclick="document.getElementById('bill-payments-list-modal').style.display='block'; loadBillPayments();">
+                        <div class="admin-operations-grid">
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('company')">🏢 Company Info</button>
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('users')">👥 Users</button>
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('phonebook')">📞 Phonebook</button>
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('reports')">📊 Reports</button>
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('events')">🎟️ Grabio Events</button>
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('balance')">💰 Balance</button>
+                            <button type="button" class="btn btn-secondary admin-op-btn" onclick="loadAdminTab('logs')">📋 Activity Logs</button>
+                            <button type="button" id="bills-btn" class="btn btn-secondary admin-op-btn" onclick="openBillPaymentsFromAdmin();">
                                 💡 Bill Payments
                                 <span id="bills-badge" class="badge d-none">0</span>
                             </button>
-                            <button id="purchases-btn" class="btn btn-secondary" style="min-width: 0; width: 100%;">
+                            <button type="button" id="purchases-btn" class="btn btn-secondary admin-op-btn">
                                 📦 Purchases
                                 <span id="purchases-debt-badge" class="badge d-none">0</span>
                             </button>
-                            <button id="inventory-btn" class="btn btn-secondary" style="min-width: 0; width: 100%;">
+                            <button type="button" id="inventory-btn" class="btn btn-secondary admin-op-btn">
                                 📊 Inventory
                             </button>
                         </div>
@@ -2331,6 +2382,11 @@
                     <div style="margin-top: 20px; text-align: center;">
                         <button onclick="manualSync()" class="btn btn-primary">🔄 Sync Now</button>
                     </div>
+                </div>
+
+                <!-- Grabio Events Tab (admin only) -->
+                <div id="admin-tab-events" class="tab-content" style="display: none;">
+                    <div id="grabio-events-admin-root"></div>
                 </div>
                 
                 <!-- Company Info Tab -->
@@ -2977,7 +3033,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h2>💡 Bill Payments</h2>
-                <button class="modal-close" onclick="document.getElementById('bill-payments-list-modal').style.display='none'">&times;</button>
+                <button class="modal-close" onclick="closeBillPaymentsFromAdmin()">&times;</button>
             </div>
             <div class="modal-body">
                 <div style="display: flex; gap: 10px; margin-bottom: 20px;">
@@ -3147,14 +3203,19 @@
     <!-- SQL.js Database Layer (New) -->
     <script src="js/storage-manager.js?v=14"></script>
     <script src="js/migrations-bundle.js"></script>
-    <script src="js/db-sql.js?v=40"></script>
-    <script src="js/currency-formatter.js?v=2"></script>
+    <script src="js/db-sql.js?v=41"></script>
+    <script src="js/currency-formatter.js?v=3"></script>
     <script src="js/migrate-to-sql.js"></script>
     <script src="js/disaster-recovery.js"></script>
     <script src="js/sync-manager.js"></script>
     <script src="js/grabio/grabio-config.js"></script>
     <script src="js/grabio/grabio-pairing.js"></script>
-    <script src="js/grabio/grabio-sync.js"></script>
+    <script src="js/grabio/grabio-online-orders.js?v=2"></script>
+    <script src="js/grabio/grabio-events.js?v=21"></script>
+    <script src="js/grabio/grabio-events-admin.js?v=11"></script>
+    <script src="js/grabio/grabio-sync.js?v=14"></script>
+    <script src="js/grabio/grabio-migrate.js?v=2"></script>
+    <script src="js/grabio/grabio-auto-pair.js"></script>
     
     <!-- Role-Based Script Loading Configuration -->
     <script>
@@ -3162,29 +3223,29 @@
         const CORE_SCRIPTS = [
             'js/settings.js?v=3',
             'js/page-navigation.js',
-            'js/auth.js?v=5',
+            'js/auth.js?v=8',
             'js/phonebook.js?v=7',
             'js/virtual-keyboard.js?v=7',
-            'js/receipt.js?v=8',
-            'js/product-management.js?v=21',
-            'js/payment.js?v=40',
+            'js/receipt.js?v=13',
+            'js/product-management.js?v=25',
+            'js/payment.js?v=44',
             'js/customers.js?v=2',
             'js/categories.js?v=4',
             'js/customer-display.js?v=3',
             'js/bill-payments.js?v=9',
             'js/inventory.js?v=16',
-            'js/purchases-ui.js?v=15',
+            'js/purchases-ui.js?v=17',
             'js/unpaid-orders.js?v=8',
-            'js/refunds.js?v=9',
-            'js/cash-drawer.js?v=19',
+            'js/refunds.js?v=14',
+            'js/cash-drawer.js?v=20',
             'js/staff-management.js?v=12',
-            'js/admin-dashboard.js?v=10',
-            'js/pos-core.js?v=26',
+            'js/admin-dashboard.js?v=13',
+            'js/pos-core.js?v=29',
             'js/theme-switcher.js',
             'js/ripple-effect.js',
             'js/error-boundary.js?v=2',
             'js/logger.js?v=2',
-            'js/app.js?v=8'
+            'js/app.js?v=9'
         ];
         
         // MANAGER+ADMIN SCRIPTS - Loaded only for manager and admin roles
@@ -3200,7 +3261,7 @@
         
         // DEFERRED SCRIPTS - Loaded on-demand when feature is accessed
         const DEFERRED_SCRIPTS = {
-            'reports': 'js/reports.js?v=32',
+            'reports': 'js/reports.js?v=34',
             'suppliers': 'js/suppliers.js?v=11',
             'deliveries': 'js/deliveries.js?v=10',
             'supplier-payments': 'js/supplier-payments.js?v=3',
@@ -3219,13 +3280,13 @@
     
     <!-- CORE SCRIPTS - All menu handlers loaded upfront -->
     <script src="js/settings.js?v=3"></script>
-    <script src="js/page-navigation.js"></script>
-    <script src="js/auth.js?v=5"></script>
+    <script src="js/page-navigation.js?v=2"></script>
+    <script src="js/auth.js?v=8"></script>
     <script src="js/phonebook.js?v=7"></script>
     <script src="js/virtual-keyboard.js?v=7"></script>
-    <script src="js/receipt.js?v=8"></script>
-    <script src="js/product-management.js?v=21"></script>
-    <script src="js/payment.js?v=40"></script>
+    <script src="js/receipt.js?v=13"></script>
+    <script src="js/product-management.js?v=25"></script>
+    <script src="js/payment.js?v=44"></script>
     <script src="js/partial-payments.js?v=1"></script>
     <script src="js/reservations.js?v=3"></script>
     <script src="js/customers.js?v=2"></script>
@@ -3233,17 +3294,17 @@
     <script src="js/customer-display.js?v=3"></script>
     <script src="js/bill-payments.js?v=9"></script>
     <script src="js/inventory.js?v=16"></script>
-    <script src="js/purchases-ui.js?v=15"></script>
+    <script src="js/purchases-ui.js?v=17"></script>
     <script src="js/unpaid-orders.js?v=8"></script>
-    <script src="js/refunds.js?v=9"></script>
-    <script src="js/cash-drawer.js?v=19"></script>
+    <script src="js/refunds.js?v=14"></script>
+    <script src="js/cash-drawer.js?v=20"></script>
     <script src="js/staff-management.js?v=12"></script>
     <script src="js/attendance.js?v=6"></script>
     <script src="js/payroll.js?v=6"></script>
     <script src="js/balance-dashboard.js?v=16"></script>
     <!-- <script src="js/user-management.js?v=3"></script> --> <!-- Loaded dynamically by role -->
-    <script src="js/admin-dashboard.js?v=10"></script>
-    <script src="js/pos-core.js?v=26"></script>
+    <script src="js/admin-dashboard.js?v=13"></script>
+    <script src="js/pos-core.js?v=29"></script>
     <script src="js/theme-switcher.js"></script>
     <script src="js/ripple-effect.js"></script>
     
@@ -3271,7 +3332,7 @@
         }
     </script>
     
-    <script src="js/app.js?v=8"></script>
+    <script src="js/app.js?v=9"></script>
     <script src="js/supplier-balances.js?v=2"></script>
     
     <!-- Service Worker Registration - DISABLED during development -->
@@ -3305,7 +3366,7 @@
     <!-- Login Modal -->
     <div id="login-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 15, 28, 0.95); z-index: 10000; align-items: center; justify-content: center;">
         <div style="background: linear-gradient(135deg, #1C75BC 0%, #0A0F1C 100%); padding: 40px; border-radius: 20px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); max-width: 400px; width: 90%;">
-            <h2 style="text-align: center; color: white; margin-bottom: 30px; font-size: 28px;">🏪 AYN BEIRUT POS</h2>
+            <h2 style="text-align: center; color: white; margin-bottom: 30px; font-size: 28px;">Grabio POS</h2>
             
             <form id="login-form" onsubmit="handleLogin(event)" style="display: flex; flex-direction: column; gap: 20px;">
                 <div>

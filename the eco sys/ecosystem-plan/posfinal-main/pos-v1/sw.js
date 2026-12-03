@@ -3,7 +3,7 @@
 // Offline-first capability with versioned caching
 // ===================================
 
-const CACHE_VERSION = 'v2.0.1';
+const CACHE_VERSION = 'v2.0.11';
 const CACHE_NAME = `ayn-pos-${CACHE_VERSION}`;
 
 // CORE assets - Cache-first strategy (instant offline load)
@@ -12,8 +12,12 @@ const CORE_ASSETS = [
     './index.html',
     './login.html',
     './css/styles.css',
+    './css/themes.css',
     './css/ui-ux-standards.css',
+    './css/grabio-brand.css',
     './icon.png',
+    './assets/icon-192.png',
+    './assets/icon-512.png',
     './lib/sql-wasm.js',
     './lib/sql-wasm.wasm',
     './js/migrations-bundle.js',
@@ -22,6 +26,10 @@ const CORE_ASSETS = [
     './js/migrate-to-sql.js',
     './js/disaster-recovery.js',
     './js/sync-manager.js',
+    './js/grabio/grabio-config.js',
+    './js/grabio/grabio-pairing.js',
+    './js/grabio/grabio-events.js',
+    './js/grabio/grabio-sync.js',
     './js/loading-utils.js',
     './js/dropdown-manager.js',
     './js/anti-blocking.js',

@@ -2,6 +2,52 @@ const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
+process.on('uncaughtException', (error) => {
+    if (error && (error.code === 'EPIPE' || error.errno === 'EPIPE')) {
+        return;
+    }
+    try {
+        if (app && app.isReady && app.isReady()) {
+            const { dialog } = require('electron');
+            dialog.showErrorBox('Application Error', error?.message || String(error));
+        }
+    } catch (_) {
+        // ignore secondary failures
+    }
+});
+
+function ignoreBrokenPipe(stream) {
+    if (!stream || typeof stream.on !== 'function') return;
+    stream.on('error', (error) => {
+        if (error && error.code === 'EPIPE') return;
+    });
+}
+
+ignoreBrokenPipe(process.stdout);
+ignoreBrokenPipe(process.stderr);
+
+const rawConsoleLog = console.log.bind(console);
+const rawConsoleError = console.error.bind(console);
+const rawConsoleWarn = console.warn.bind(console);
+
+function safeLog(fn, ...args) {
+    try {
+        fn(...args);
+    } catch (error) {
+        if (!(error && error.code === 'EPIPE')) {
+            throw error;
+        }
+    }
+}
+
+console.log = (...args) => safeLog(rawConsoleLog, ...args);
+console.error = (...args) => safeLog(rawConsoleError, ...args);
+console.warn = (...args) => safeLog(rawConsoleWarn, ...args);
+
+function dbIoLog() {
+    // Intentionally silent — stdout may be a broken pipe in packaged Windows builds.
+}
+
 // ============================================================================
 // DATABASE INTEGRITY VALIDATION (Pure JavaScript - No Native Dependencies)
 // ============================================================================
@@ -191,7 +237,7 @@ function createWindow() {
         height: 900,
         minWidth: 1024,
         minHeight: 768,
-        title: 'Ayn Beirut POS',
+        title: 'Grabio POS',
         icon: path.join(__dirname, 'icon.png'),
         webPreferences: {
             nodeIntegration: false,
@@ -241,6 +287,62 @@ function createWindow() {
     // Setup IPC handlers for printing
     setupPrintHandlers();
 }
+
+// ============================================================================
+// AUTO-PAIR: Install token + pairing.json support
+// ============================================================================
+
+function getInstallTokenFromArgs() {
+    for (const arg of process.argv) {
+        if (arg.startsWith('--pair-token=')) {
+            return arg.split('=')[1].trim();
+        }
+    }
+    return null;
+}
+
+function getPairingFilePath() {
+    const exeDir = app.isPackaged ? path.dirname(process.execPath) : __dirname;
+    return path.join(exeDir, 'pairing.json');
+}
+
+function readPairingFile() {
+    try {
+        const filePath = getPairingFilePath();
+        if (fs.existsSync(filePath)) {
+            const raw = fs.readFileSync(filePath, 'utf8');
+            return JSON.parse(raw);
+        }
+    } catch (e) {
+        console.warn('[AutoPair] Failed to read pairing.json:', e.message);
+    }
+    return null;
+}
+
+function clearPairingFile() {
+    try {
+        const filePath = getPairingFilePath();
+        if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+            console.log('[AutoPair] pairing.json removed after successful pair');
+        }
+    } catch (e) {
+        console.warn('[AutoPair] Failed to clear pairing.json:', e.message);
+    }
+}
+
+ipcMain.on('get-install-token', (event) => {
+    event.returnValue = getInstallTokenFromArgs() || (readPairingFile() || {}).installToken || null;
+});
+
+ipcMain.on('read-pairing-file', (event) => {
+    event.returnValue = readPairingFile();
+});
+
+ipcMain.on('clear-pairing-file', (event) => {
+    clearPairingFile();
+    event.returnValue = true;
+});
 
 // ============================================================================
 // PRINT HANDLING
@@ -380,9 +482,9 @@ function createMenu() {
             label: 'Help',
             submenu: [
                 {
-                    label: 'About Ayn Beirut POS',
+                    label: 'About Grabio POS',
                     click: () => {
-                        const aboutMessage = `Ayn Beirut POS v${app.getVersion()}
+                        const aboutMessage = `Grabio POS v${app.getVersion()}
                         
 A complete Point of Sale system with:
 • Product & Category Management
@@ -394,12 +496,12 @@ A complete Point of Sale system with:
 • Bill Payments & Services
 
 Built with SQL.js (Offline Database)
-© 2025 AynBeirut - All Rights Reserved`;
+© 2026 Grabio - All Rights Reserved`;
 
                         const { dialog } = require('electron');
                         dialog.showMessageBox(mainWindow, {
                             type: 'info',
-                            title: 'About Ayn Beirut POS',
+                            title: 'About Grabio POS',
                             message: aboutMessage,
                             buttons: ['OK']
                         });
@@ -581,6 +683,7 @@ ipcMain.handle('check-drive-exists', async (event, driveLetter) => {
  */
 ipcMain.handle('save-database', async (event, data, customPath = null) => {
     let tempPath = null;
+    let safetyBackupPath = null;
     
     try {
         // Get database path if not provided
@@ -606,48 +709,58 @@ ipcMain.handle('save-database', async (event, data, customPath = null) => {
         tempPath = dbPath + '.tmp';
         const buffer = Buffer.from(data);
         
-        console.log(`💾 Writing to temp file: ${tempPath} (${buffer.length} bytes)`);
-        await fs.promises.writeFile(tempPath, buffer);
+        dbIoLog(`Writing temp file ${tempPath} (${buffer.length} bytes)`);
+        const tempFile = await fs.promises.open(tempPath, 'w');
+        try {
+            await tempFile.writeFile(buffer);
+            // Flush the temporary file before replacing the known-good database.
+            await tempFile.sync();
+        } finally {
+            await tempFile.close();
+        }
         
         // ATOMIC WRITE STEP 2: Validate the temporary file
-        console.log('🔍 Validating temp file integrity...');
+        dbIoLog('Validating temp file integrity');
         const validation = validateDatabaseIntegrity(tempPath);
         
         if (!validation.valid) {
-            // CRITICAL: Temp file is corrupted - DO NOT overwrite good database!
             throw new Error(`Temp file validation failed: ${validation.error}`);
         }
         
-        console.log('✅ Temp file validated successfully');
-        
-        // ATOMIC WRITE STEP 3: Backup existing file if it exists and is valid
         if (fs.existsSync(dbPath)) {
             const existingValidation = validateDatabaseIntegrity(dbPath);
             if (existingValidation.valid) {
-                const backupPath = dbPath + '.backup';
-                console.log(`📋 Creating safety backup: ${backupPath}`);
-                await fs.promises.copyFile(dbPath, backupPath);
+                safetyBackupPath = dbPath + '.backup';
+                await fs.promises.copyFile(dbPath, safetyBackupPath);
             }
         }
         
-        // ATOMIC WRITE STEP 4: Rename temp to actual (atomic filesystem operation)
-        console.log(`🔄 Atomically replacing database file...`);
         await fs.promises.rename(tempPath, dbPath);
         tempPath = null; // Successfully renamed, no need to clean up
+
+        // Verify the final path, not only the temporary file. If verification
+        // fails, restore the last known-good database before reporting failure.
+        const finalStats = await fs.promises.stat(dbPath);
+        const finalValidation = validateDatabaseIntegrity(dbPath);
+        if (!finalValidation.valid || finalStats.size !== buffer.length) {
+            if (safetyBackupPath && fs.existsSync(safetyBackupPath)) {
+                await fs.promises.copyFile(safetyBackupPath, dbPath);
+            }
+            throw new Error(
+                finalValidation.valid
+                    ? `Final file size mismatch: wrote ${finalStats.size}, expected ${buffer.length}`
+                    : `Final file validation failed: ${finalValidation.error}`
+            );
+        }
         
-        console.log(`✅ Database saved ATOMICALLY: ${dbPath} (${buffer.length} bytes)`);
         return { success: true, path: dbPath, size: buffer.length };
         
     } catch (error) {
-        console.error('❌ ATOMIC SAVE FAILED:', error);
-        
-        // Clean up temp file if it exists
         if (tempPath && fs.existsSync(tempPath)) {
             try {
                 await fs.promises.unlink(tempPath);
-                console.log('🧹 Cleaned up temp file');
-            } catch (cleanupError) {
-                console.error('⚠️ Failed to clean up temp file:', cleanupError);
+            } catch (_) {
+                // ignore cleanup failures
             }
         }
         
@@ -784,21 +897,15 @@ ipcMain.handle('create-backup', async (event, data) => {
         const tempBackupPath = path.join(app.getPath('temp'), 'pos-backup-validate.tmp');
         await fs.promises.writeFile(tempBackupPath, buffer);
         
-        // Validate before proceeding
-        console.log('🔍 Validating backup data...');
         const validation = validateDatabaseIntegrity(tempBackupPath);
         
         if (!validation.valid) {
-            // CRITICAL: Data is corrupted - DO NOT create backup!
-            await fs.promises.unlink(tempBackupPath);
-            console.error(`❌ BACKUP ABORTED: Data validation failed - ${validation.error}`);
+            await fs.promises.unlink(tempBackupPath).catch(() => {});
             return { 
                 success: false, 
                 error: `Cannot backup corrupted data: ${validation.error}` 
             };
         }
-        
-        console.log('✅ Backup data validated');
         
         // Get timestamp for backup filename
         const now = new Date();
@@ -829,8 +936,6 @@ ipcMain.handle('create-backup', async (event, data) => {
         // Move validated temp file to backup location
         await fs.promises.rename(tempBackupPath, backupPath);
         
-        console.log(`✅ Backup created: ${backupPath} (${buffer.length} bytes)`);
-        
         // ROTATE BACKUPS: Keep only last 5 valid backups
         try {
             const files = await fs.promises.readdir(backupDir);
@@ -854,20 +959,15 @@ ipcMain.handle('create-backup', async (event, data) => {
                 
                 for (const file of toDelete) {
                     await fs.promises.unlink(file.path);
-                    console.log(`🗑️ Deleted old backup: ${file.name}`);
                 }
-                
-                console.log(`✅ Backup rotation complete (kept ${MAX_BACKUPS} most recent)`);
             }
         } catch (rotateError) {
-            console.warn('⚠️ Backup rotation failed:', rotateError.message);
             // Don't fail the backup creation if rotation fails
         }
         
         return { success: true, path: backupPath, size: buffer.length };
         
     } catch (error) {
-        console.error('❌ Failed to create backup:', error);
         return { success: false, error: error.message };
     }
 });
@@ -1037,13 +1137,6 @@ app.on('window-all-closed', () => {
     }
 });
 
-// Handle app errors
-process.on('uncaughtException', (error) => {
-    console.error('Uncaught Exception:', error);
-    const { dialog } = require('electron');
-    dialog.showErrorBox('Application Error', error.message);
-});
-
 // Prevent multiple instances
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -1058,13 +1151,4 @@ if (!gotTheLock) {
     });
 }
 
-console.log(`
-╔════════════════════════════════════════════════════════════╗
-║                   AYN BEIRUT POS                           ║
-║                  Electron Desktop App                      ║
-╠════════════════════════════════════════════════════════════╣
-║  Version: ${app.getVersion().padEnd(48)} ║
-║  Platform: ${process.platform.padEnd(47)} ║
-║  Architecture: ${process.arch.padEnd(43)} ║
-╚════════════════════════════════════════════════════════════╝
-`);
+// Startup banner omitted — writing to stdout can EPIPE in packaged Windows builds.

@@ -622,14 +622,10 @@ function showRefundAuthModal(sale) {
     
     console.log('✅ Final customer data:', JSON.stringify({ customerName, customerPhone }, null, 2));
     
-    // Get current user
-    const currentUser = getCurrentUser ? getCurrentUser() : null;
-    const isAdminOrManager = currentUser && (currentUser.role === 'admin' || currentUser.role === 'manager');
-    
     content.innerHTML = `
         <div class="refund-auth">
             <h3>↩️ Process Refund</h3>
-            <p>${isAdminOrManager ? 'Review and approve refund request' : 'Manager approval required for refund'}</p>
+            <p>A manager or owner PIN is required. Wrong PIN or cancel does not refund.</p>
             
             <div class="sale-summary" style="background: #fff3cd; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #ffc107;">
                 <h4 style="margin-top: 0; color: #333;">Sale Details</h4>
@@ -670,22 +666,11 @@ function showRefundAuthModal(sale) {
                 </div>
             </div>
             
-            ${!isAdminOrManager ? `
             <div class="form-group">
-                <label for="refund-auth-username">Manager/Admin Username *</label>
-                <input type="text" id="refund-auth-username" placeholder="Enter manager username" required autofocus>
+                <label for="refund-auth-pin">Manager PIN *</label>
+                <input type="password" id="refund-auth-pin" inputmode="numeric" autocomplete="off" placeholder="Manager or owner PIN" required autofocus>
             </div>
-            
-            <div class="form-group">
-                <label for="refund-auth-password">Password *</label>
-                <input type="password" id="refund-auth-password" placeholder="Password" required>
-            </div>
-            ` : `
-            <div style="padding: 10px; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 4px; margin-bottom: 15px; color: #155724;">
-                ✅ You are authorized as <strong>${currentUser.name}</strong> (${currentUser.role})
-            </div>
-            `}
-            
+
             <div class="form-group">
                 <label for="refund-reason">Reason for Refund *</label>
                 <select id="refund-reason" class="form-control" required onchange="toggleCustomReasonInput()">
@@ -707,7 +692,7 @@ function showRefundAuthModal(sale) {
             
             
             <div style="display: flex; gap: 10px; margin-top: 20px;">
-                <button onclick="authenticateAndProcessRefund(${sale.id})" class="btn-primary">✅ Approve & Process Refund</button>
+                <button onclick="authenticateAndProcessRefund(${sale.id})" class="btn-primary">✅ Process Refund</button>
                 <button onclick="renderRefundSearchForm()" class="btn-secondary">Cancel</button>
             </div>
         </div>
@@ -737,46 +722,25 @@ async function authenticateAndProcessRefund(saleId) {
             alert('❌ Please provide a reason for the refund');
             return;
         }
-        
-        // Get current user
-        const currentUser = getCurrentUser ? getCurrentUser() : null;
-        const isAdminOrManager = currentUser && (currentUser.role === 'admin' || currentUser.role === 'manager');
-        
-        let authenticatedUser = currentUser;
-        
-        // If user is not admin/manager, verify credentials
-        if (!isAdminOrManager) {
-            const username = document.getElementById('refund-auth-username').value.trim();
-            const password = document.getElementById('refund-auth-password').value;
-            
-            if (!username || !password) {
-                alert('❌ Manager credentials required');
-                return;
-            }
-            
-            // Authenticate manager
-            const users = runQuery('SELECT * FROM users WHERE username = ?', [username]);
-            if (!users || users.length === 0) {
-                alert('❌ User not found');
-                return;
-            }
-            
-            const user = users[0];
-            
-            // Verify role (only admin or manager can approve refunds)
-            if (user.role !== 'admin' && user.role !== 'manager') {
-                alert('❌ Only managers and administrators can approve refunds');
-                return;
-            }
-            
-            // Verify password
-            if (user.password !== password) {
-                alert('❌ Incorrect password');
-                return;
-            }
-            
-            authenticatedUser = user;
+
+        const pin = document.getElementById('refund-auth-pin')?.value.trim() || '';
+        if (!pin) {
+            alert('❌ Manager PIN required');
+            return;
         }
+        const approvers = runQuery("SELECT * FROM users WHERE role IN ('admin', 'manager')") || [];
+        const approver = approvers.find((candidate) => {
+            if (candidate.isActive === 0) return false;
+            if (candidate.pin && String(candidate.pin) === pin) return true;
+            return String(candidate.password || '') === pin;
+        });
+        if (!approver) {
+            alert('❌ Manager PIN was not accepted');
+            return;
+        }
+
+        const currentUser = getCurrentUser ? getCurrentUser() : null;
+        const authenticatedUser = approver;
         
         // Get sale details
         const sale = runQuery('SELECT * FROM sales WHERE id = ?', [saleId])[0];
@@ -847,7 +811,7 @@ async function authenticateAndProcessRefund(saleId) {
             timestamp: Date.now(),
             receiptNumber: await getNextRefundReceiptNumber(),
             paymentMethod: sale.paymentMethod,
-            notes: `${refundType === 'partial' ? 'Partial ' : ''}Refund for receipt ${sale.receiptNumber || sale.id}`
+            notes: `${refundType === 'partial' ? 'Partial ' : ''}Refund for receipt ${sale.receiptNumber || sale.id}. Approved by ${authenticatedUser.name || authenticatedUser.username}`
         };
         
         // BEGIN TRANSACTION - Ensure atomic operation
@@ -919,6 +883,19 @@ async function authenticateAndProcessRefund(saleId) {
                 }
             }
             
+            const grabioLocalSaleId = typeof getGrabioLocalSaleId === 'function'
+                ? getGrabioLocalSaleId(sale)
+                : String(sale.localSaleId || sale.id);
+            const paymentStatus = refundType === 'full' ? 'refunded' : 'partial';
+            try {
+                await runExec(
+                    'UPDATE sales SET paymentStatus = ? WHERE id = ?',
+                    [paymentStatus, saleId]
+                );
+            } catch (statusError) {
+                console.warn('Could not set sales.paymentStatus after refund:', statusError);
+            }
+
             // Update original sale record to link to refund and adjust item quantities
             if (refundType === 'partial') {
                 // Update item quantities to show what was refunded
@@ -988,6 +965,48 @@ async function authenticateAndProcessRefund(saleId) {
             }
             
             console.log('✅ Refund transaction completed successfully');
+
+            if (typeof queueGrabioRefund === 'function') {
+                const refundIso = new Date(refundData.timestamp).toISOString();
+                let linkedSale = sale;
+                let orderSynced = typeof saleHasGrabioOrder === 'function' && saleHasGrabioOrder(sale);
+                if (!orderSynced && typeof pushGrabioOrder === 'function') {
+                    try {
+                        await pushGrabioOrder(sale);
+                        const fresh = runQuery('SELECT notes FROM sales WHERE id = ?', [sale.id]);
+                        linkedSale = {
+                            ...sale,
+                            notes: fresh && fresh[0] ? fresh[0].notes : sale.notes
+                        };
+                        orderSynced = typeof saleHasGrabioOrder === 'function' && saleHasGrabioOrder(linkedSale);
+                    } catch (syncError) {
+                        console.warn('[Grabio] Sale was not on the web yet. Refund stays queued:', syncError);
+                    }
+                }
+                const linkedSaleId = typeof getGrabioLocalSaleId === 'function'
+                    ? (getGrabioLocalSaleId(linkedSale) || grabioLocalSaleId)
+                    : grabioLocalSaleId;
+                queueGrabioRefund({
+                    id: String(refundId),
+                    saleId: linkedSaleId,
+                    localSaleId: linkedSaleId,
+                    refundAmount,
+                    refundType,
+                    refundItems: itemsToRefund,
+                    reason,
+                    approvedBy: String(authenticatedUser.username || ''),
+                    approverName: String(authenticatedUser.name || authenticatedUser.username || ''),
+                    approverUsername: String(authenticatedUser.username || ''),
+                    approverRole: String(authenticatedUser.role || ''),
+                    processedBy: String(refundData.processedBy || ''),
+                    receiptNumber: refundData.receiptNumber,
+                    timestamp: refundIso,
+                    paymentMethod: sale.paymentMethod || 'cash',
+                    orderSynced
+                }).catch((error) => {
+                    console.error('[Grabio] Refund queue failed:', error);
+                });
+            }
             
         } catch (transactionError) {
             // ROLLBACK on error
@@ -1001,7 +1020,7 @@ async function authenticateAndProcessRefund(saleId) {
         
         // Log activity
         if (typeof logActivity === 'function') {
-            await logActivity('refund', `Processed refund $${totals.total.toFixed(2)} - Approved by ${authenticatedUser.username} - ${reason}`);
+            await logActivity('refund', `Processed refund $${refundAmount.toFixed(2)} by ${refundData.processedBy}. Approved by ${authenticatedUser.username} - ${reason}`);
         }
 
         if (typeof window.invalidateReportsCache === 'function') {
@@ -1009,7 +1028,7 @@ async function authenticateAndProcessRefund(saleId) {
         }
         
         // Show success and print refund receipt
-        alert(`✅ Refund Processed Successfully\n\nAmount: $${refundAmount.toFixed(2)}\nReceipt: ${refundData.receiptNumber}\nType: ${refundType === 'full' ? 'Full' : 'Partial'}\n\nStock has been restored.`);
+        alert(`✅ Refund Processed Successfully\n\nAmount: $${refundAmount.toFixed(2)}\nReceipt: ${refundData.receiptNumber}\nType: ${refundType === 'full' ? 'Full' : 'Partial'}\nApproved by: ${authenticatedUser.name || authenticatedUser.username}\n\nStock has been restored.`);
         
         // Print refund receipt
         printRefundReceipt(refundData, sale);
@@ -1026,27 +1045,37 @@ async function authenticateAndProcessRefund(saleId) {
  * Print refund receipt
  */
 function printRefundReceipt(refundData, originalSale) {
-    // Reuse existing receipt printing with negative amounts
-    if (typeof showReceipt === 'function') {
-        const totals = typeof originalSale.totals === 'string' ? JSON.parse(originalSale.totals) : originalSale.totals;
-        const items = typeof originalSale.items === 'string' ? JSON.parse(originalSale.items) : originalSale.items;
-        
-        const refundReceiptData = {
-            ...originalSale,
-            receiptNumber: refundData.receiptNumber,
-            timestamp: refundData.timestamp,
-            items: items,
-            totals: {
-                subtotal: -totals.subtotal,
-                tax: -totals.tax,
-                total: -totals.total
-            },
-            paymentMethod: 'REFUND',
-            notes: `REFUND - Original: ${originalSale.receiptNumber || originalSale.id}\nReason: ${refundData.reason}\nApproved by: ${refundData.approverUsername}`
-        };
-        
-        showReceipt(refundReceiptData);
+    if (typeof showReceipt !== 'function') return;
+
+    let items = refundData.refundItems;
+    if (typeof items === 'string') {
+        try { items = JSON.parse(items); } catch { items = null; }
     }
+    if (!Array.isArray(items) || items.length === 0) {
+        items = originalSale.items;
+        if (typeof items === 'string') {
+            try { items = JSON.parse(items); } catch { items = []; }
+        }
+    }
+    if (!Array.isArray(items)) items = [];
+
+    const subtotal = items.reduce((sum, item) => {
+        return sum + (Number(item.price) || 0) * (Number(item.quantity) || 0);
+    }, 0);
+    const amount = Number(refundData.refundAmount);
+    const total = Number.isFinite(amount) && amount > 0 ? amount : subtotal;
+    const tax = Math.max(0, Math.round((total - subtotal) * 100) / 100);
+
+    showReceipt({
+        ...originalSale,
+        receiptNumber: refundData.receiptNumber,
+        timestamp: refundData.timestamp,
+        items,
+        totals: { subtotal, tax, discount: 0, total },
+        payment: null,
+        paymentMethod: 'REFUND',
+        notes: `REFUND - Original: ${originalSale.receiptNumber || originalSale.id}\nReason: ${refundData.reason}\nApproved by: ${refundData.approverUsername}`
+    });
 }
 
 // Export functions

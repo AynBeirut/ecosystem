@@ -976,8 +976,26 @@ async function loadDatabaseFromStorage() {
 let autoSaveInterval = null;
 
 // Save queue to prevent simultaneous saves (fixes 3rd operation freeze)
-let isSaving = false;
 let pendingSave = false;
+let currentSaveCycle = null;
+let scheduledSaveTimer = null;
+let localStoragePersistenceDisabled = false;
+let localStorageSkipLogged = false;
+const MAX_LOCAL_STORAGE_DB_BYTES = 512 * 1024;
+
+function requestDatabaseSave(delayMs = 50) {
+    if (scheduledSaveTimer) return;
+
+    scheduledSaveTimer = setTimeout(() => {
+        scheduledSaveTimer = null;
+        saveDatabase().catch(error => {
+            console.error('Background save failed:', error);
+            if (typeof showNotification === 'function') {
+                showNotification('Database save failed. Keep the app open and retry.', 'error');
+            }
+        });
+    }, delayMs);
+}
 
 function startAutoSave() {
     if (autoSaveInterval) return;
@@ -994,69 +1012,75 @@ function startAutoSave() {
 
 async function saveDatabase() {
     if (!db) return;
-    
-    // If already saving, mark as pending and return
-    if (isSaving) {
-        if (!pendingSave) {
-            console.log('⏸️ Save already in progress, queuing...');
-            pendingSave = true;
-        }
-        return;
+
+    if (scheduledSaveTimer) {
+        clearTimeout(scheduledSaveTimer);
+        scheduledSaveTimer = null;
     }
-    
-    isSaving = true;
-    
+
+    // Every caller awaiting saveDatabase() must wait until the newest queued
+    // database state has reached platform storage.
+    if (currentSaveCycle) {
+        if (!pendingSave) {
+            console.log('⏸️ Save already in progress, queuing latest state...');
+        }
+        pendingSave = true;
+        return currentSaveCycle;
+    }
+
+    currentSaveCycle = (async () => {
+        do {
+            pendingSave = false;
+            await persistDatabaseOnce();
+        } while (pendingSave);
+    })();
+
     try {
-        const data = db.export();
-        const sizeKB = (data.length / 1024).toFixed(2);
-        console.log(`💾 Saving database (${sizeKB} KB)...`);
-        
-        const buffer = Array.from(data);
-        const jsonBuffer = JSON.stringify(buffer);
-        
-        // PRIMARY SAVE: localStorage with original key
-        try {
-            localStorage.setItem(`${DB_NAME}_sqljs`, jsonBuffer);
-            console.log('✅ PRIMARY: Saved to localStorage');
-        } catch (lsError) {
-            console.error('❌ PRIMARY localStorage save failed:', lsError);
-        }
-        
-        // GLOBAL SAVE: Cross-path compatible key (CRITICAL for data persistence)
-        try {
-            localStorage.setItem(`${DB_GLOBAL_KEY}_sqljs`, jsonBuffer);
-            console.log('✅ GLOBAL: Saved to cross-path key');
-        } catch (globalError) {
-            console.error('❌ GLOBAL save failed:', globalError);
-        }
-        
-        // SECONDARY SAVE: Platform storage (IndexedDB, Electron, etc)
-        if (typeof saveToStorage === 'function') {
-            try {
-                await saveToStorage(DB_NAME, data);
-                console.log('✅ SECONDARY: Saved to platform storage');
-            } catch (platformError) {
-                console.error('❌ Platform storage save failed:', platformError);
-            }
-        }
-        
-        // BACKUP: Auto-backup to localStorage (with timestamp)
-        autoBackupToLocalStorage(data);
-        
-        console.log('💾 Database saved successfully to all locations');
+        await currentSaveCycle;
     } catch (error) {
         console.error('❌ CRITICAL: Failed to save database:', error);
+        throw error;
     } finally {
-        // Release the lock
-        isSaving = false;
-        
-        // If there was a pending save request, trigger it now
-        if (pendingSave) {
-            pendingSave = false;
-            console.log('🔄 Processing queued save...');
-            setTimeout(() => saveDatabase(), 100); // Small delay to prevent immediate re-entry
-        }
+        currentSaveCycle = null;
     }
+}
+
+async function persistDatabaseOnce() {
+    // Yield before SQL.js export so callers are not blocked in the same event turn.
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const data = db.export();
+    const sizeKB = (data.length / 1024).toFixed(2);
+    console.log(`💾 Saving database (${sizeKB} KB)...`);
+
+    // localStorage requires expanding the binary DB into a very large JSON string.
+    // Skip it once the DB is too large; Electron/IndexedDB remains the durable store.
+    if (!localStoragePersistenceDisabled && data.length <= MAX_LOCAL_STORAGE_DB_BYTES) {
+        try {
+            const jsonBuffer = JSON.stringify(Array.from(data));
+            localStorage.setItem(`${DB_NAME}_sqljs`, jsonBuffer);
+            localStorage.setItem(`${DB_GLOBAL_KEY}_sqljs`, jsonBuffer);
+            console.log('✅ Compatibility copy saved to localStorage');
+        } catch (storageError) {
+            localStoragePersistenceDisabled = true;
+            console.warn('⚠️ localStorage compatibility save disabled for this session:', storageError.name);
+        }
+    } else if (!localStorageSkipLogged) {
+        localStorageSkipLogged = true;
+        console.log(`ℹ️ Skipping localStorage compatibility copy for ${sizeKB} KB database`);
+    }
+
+    if (typeof saveToStorage !== 'function') {
+        throw new Error('No platform database storage provider is available');
+    }
+
+    // This is the durable save. Do not hide or downgrade a platform failure.
+    await saveToStorage(DB_NAME, data);
+    console.log('✅ SECONDARY: Saved to platform storage');
+
+    // Compatibility backup for small databases only.
+    autoBackupToLocalStorage(data);
+    console.log('💾 Database persistence cycle completed');
 }
 
 // Auto-backup database to localStorage (not Downloads - browser can't overwrite files)
@@ -1093,6 +1117,12 @@ function pruneLocalBackupKeys() {
 async function autoBackupToLocalStorage(data) {
     try {
         if (localAutoBackupDisabled) {
+            return;
+        }
+
+        if (data.length > MAX_LOCAL_STORAGE_DB_BYTES) {
+            localAutoBackupDisabled = true;
+            console.log('ℹ️ LocalStorage backup disabled for large database; durable platform storage remains active');
             return;
         }
 
@@ -1381,9 +1411,9 @@ async function runExec(sql, params = []) {
         }
         
         // Only auto-save if not in a transaction
-        // DON'T AWAIT - Fire and forget to prevent blocking
+        // Coalesce rapid writes and start persistence on a later event-loop turn.
         if (!transactionActive) {
-            saveDatabase().catch(err => console.error('Background save failed:', err));
+            requestDatabaseSave();
         }
         
         console.log(`✅ Operation #${opNum} completed`);
@@ -1439,6 +1469,11 @@ async function saveSale(saleData, options = {}) {
             totals: saleData.totals,
             paymentMethod: saleData.paymentMethod
         });
+
+        const saleNotes =
+            saleData.notes && typeof saleData.notes === 'object'
+                ? JSON.stringify(saleData.notes)
+                : saleData.notes || null;
         
         const saleId = await runExec(
             `INSERT INTO sales (timestamp, date, items, totals, paymentMethod, customerInfo, receiptNumber, cashierName, cashierId, notes, synced) 
@@ -1453,7 +1488,7 @@ async function saveSale(saleData, options = {}) {
                 saleData.receiptNumber || null,
                 saleData.cashierName || null,
                 cashierId,
-                saleData.notes || null
+                saleNotes
             ]
         );
         
@@ -2124,12 +2159,16 @@ async function saveCompanyInfo(companyData) {
     try {
         console.log('🔵 saveCompanyInfo called with:', companyData);
         
+        const cols = runQuery('PRAGMA table_info(company_info)') || [];
+        if (!cols.some((col) => col && col.name === 'logo')) {
+            await runExec('ALTER TABLE company_info ADD COLUMN logo TEXT');
+        }
         await runExec(
             `INSERT OR REPLACE INTO company_info 
-             (id, companyName, phone, website, email, taxId, address, updatedAt, updatedBy)
-             VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, companyName, phone, website, email, taxId, address, logo, updatedAt, updatedBy)
+             VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [companyData.companyName, companyData.phone, companyData.website, 
-             companyData.email, companyData.taxId, companyData.address, 
+             companyData.email, companyData.taxId, companyData.address, companyData.logo || '',
              Date.now(), companyData.updatedBy]
         );
         

@@ -35,12 +35,24 @@ function initInventory() {
 /**
  * Open inventory management modal
  */
-function openInventoryModal() {
+async function openInventoryModal() {
     const modal = document.getElementById('inventory-modal');
     if (!modal) return;
-    
-    loadInventoryData();
-    modal.classList.add('show');
+
+    if (typeof window.openAdminChildModal === 'function') {
+        window.openAdminChildModal(modal);
+    } else {
+        modal.classList.add('show');
+    }
+
+    try {
+        await loadInventoryData();
+    } catch (error) {
+        console.error('❌ Error loading inventory data:', error);
+        if (typeof showNotification === 'function') {
+            showNotification('Error loading inventory: ' + error.message, 'error');
+        }
+    }
 }
 
 /**
@@ -48,7 +60,9 @@ function openInventoryModal() {
  */
 function closeInventoryModal() {
     const modal = document.getElementById('inventory-modal');
-    if (modal) {
+    if (modal && typeof window.closeAdminChildModal === 'function') {
+        window.closeAdminChildModal(modal);
+    } else if (modal) {
         modal.classList.remove('show');
     }
 }

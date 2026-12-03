@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Customer Display - Ayn Beirut POS</title>
+    <title>Customer Display - Grabio POS</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --ayn-blue: #1C75BC;
-            --deep-navy: #0A0F1C;
-            --electric-cyan: #00C2FF;
-            --warm-orange: #F27A1D;
-            --soft-white: #F5F7FA;
-            --light-grey: #C9D1D9;
-            --gradient-primary: linear-gradient(135deg, #1C75BC 0%, #00C2FF 100%);
+            --ayn-blue: #0D9488;
+            --deep-navy: #0B1220;
+            --electric-cyan: #14B8A6;
+            --warm-orange: #F8C63D;
+            --soft-white: #F8FAFC;
+            --light-grey: #CBD5E1;
+            --gradient-primary: linear-gradient(135deg, #0B1220 0%, #111827 100%);
         }
 
         * {
@@ -39,18 +39,26 @@
             background: var(--gradient-primary);
             padding: 30px;
             text-align: center;
-            box-shadow: 0 4px 20px rgba(28, 117, 188, 0.3);
+            border-bottom: 4px solid var(--electric-cyan);
+            box-shadow: 0 8px 28px rgba(9, 29, 71, 0.35);
         }
 
         .logo-large {
-            font-size: 72px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            font-size: 48px;
             font-weight: 700;
-            background: linear-gradient(135deg, white 0%, var(--soft-white) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
+            color: white;
             margin-bottom: 10px;
-            letter-spacing: 2px;
+            letter-spacing: -1px;
+        }
+
+        .display-logo-img {
+            width: 82px;
+            height: 82px;
+            object-fit: contain;
         }
 
         .tagline {
@@ -275,8 +283,11 @@
 <body>
     <!-- Header -->
     <div class="display-header">
-        <div class="logo-large">AYN BEIRUT</div>
-        <div class="tagline">Tech made in Beirut, deployed worldwide</div>
+        <div class="logo-large">
+            <img src="icon.png" alt="Grabio logo" class="display-logo-img">
+            <span>grabio POS</span>
+        </div>
+        <div class="tagline">Your business, connected</div>
     </div>
 
     <!-- Main Content -->

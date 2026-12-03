@@ -31,5 +31,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updateCustomerDisplay: (cartData) => ipcRenderer.invoke('update-customer-display', cartData),
     
     // Listen for cart updates (for customer display window)
-    onCartUpdate: (callback) => ipcRenderer.on('cart-update', (event, data) => callback(data))
+    onCartUpdate: (callback) => ipcRenderer.on('cart-update', (event, data) => callback(data)),
+
+    // Auto-pair support
+    getInstallToken: () => ipcRenderer.sendSync('get-install-token'),
+    readPairingFile: () => ipcRenderer.sendSync('read-pairing-file'),
+    clearPairingFile: () => ipcRenderer.sendSync('clear-pairing-file')
 });

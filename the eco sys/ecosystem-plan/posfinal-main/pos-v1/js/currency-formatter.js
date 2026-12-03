@@ -62,7 +62,7 @@ function formatDualCurrency(amountUSD, options = {}) {
     const className = options.className || 'currency-secondary';
     
     // Return two-line format: USD prominent, LBP below in smaller/gray text
-    return `${usdFormatted}<br><small class="${className}" style="color: #666; font-size: 0.85em;">${lbpFormatted}</small>`;
+    return `${usdFormatted}<br><small class="${className}">${lbpFormatted}</small>`;
 }
 
 /**

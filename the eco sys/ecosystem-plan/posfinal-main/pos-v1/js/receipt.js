@@ -20,8 +20,42 @@ async function showReceipt(saleData) {
     setupReceiptModal();
 }
 
+function receiptClientWebsite(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    let host = raw.toLowerCase();
+    try {
+        host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname.toLowerCase();
+    } catch (error) {
+        host = raw.toLowerCase();
+    }
+    host = host.replace(/^www\./, '');
+    if (host === 'grabio.space' || host === 'aynbeirut.com' || host.endsWith('.grabio.space') || host.endsWith('.aynbeirut.com')) {
+        return '';
+    }
+    return raw;
+}
+
 async function generateReceiptHTML(saleData) {
+    if (typeof isGrabioPaired === 'function' && isGrabioPaired() && typeof sendGrabioHeartbeat === 'function') {
+        let companyNow = null;
+        try {
+            companyNow = typeof getCompanyInfo === 'function' ? await getCompanyInfo() : null;
+        } catch (error) {
+            companyNow = null;
+        }
+        const currentName = String(companyNow && companyNow.companyName || '');
+        if (!currentName || /lola/i.test(currentName)) {
+            try {
+                await sendGrabioHeartbeat({ reason: 'receipt' });
+            } catch (error) {
+                console.warn('[Grabio] Receipt profile refresh failed:', error);
+            }
+        }
+    }
     const { items, totals, timestamp } = saleData;
+    const isRefund = String(saleData.receiptNumber || '').startsWith('REF-')
+        || String(saleData.paymentMethod || '').toUpperCase() === 'REFUND';
     const date = new Date(timestamp);
     
     // Get company info from database
@@ -40,9 +74,12 @@ async function generateReceiptHTML(saleData) {
     // Use company info if available, otherwise default
     const companyName = companyInfo?.companyName || 'Your Business Name';
     const companyPhone = companyInfo?.phone || '';
-    const companyEmail = companyInfo?.email || '';
+    const companyLogo = String(companyInfo?.logo || '');
+    const safeLogo = companyLogo.startsWith('https://') || companyLogo.startsWith('http://') || companyLogo.startsWith('data:image/')
+        ? companyLogo
+        : '';
     const companyAddress = companyInfo?.address || '';
-    const companyWebsite = companyInfo?.website || '';
+    const companyWebsite = receiptClientWebsite(companyInfo?.website || '');
     const taxId = companyInfo?.taxId || '';
     
     console.log('🏢 Using company name:', companyName);
@@ -67,12 +104,14 @@ async function generateReceiptHTML(saleData) {
         <div style="width: 100%; max-width: 380px; margin: 0 auto; padding: 4mm; font-family: 'Arial', 'Courier New', monospace; font-size: 11px; font-weight: 600; line-height: 1.5; box-sizing: border-box;">
             <!-- Header -->
             <div style="text-align: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 2px solid #000;">
+                ${safeLogo ? `<img src="${safeLogo}" alt="" style="max-width: 140px; max-height: 48px; object-fit: contain; margin-bottom: 4px;">` : ''}
                 <div style="font-size: 18px; font-weight: 900; margin-bottom: 4px;">
                     ${companyName}
                 </div>
                 ${companyAddress ? `<p style="font-size: 10px; margin: 0; font-weight: 600; word-wrap: break-word; overflow-wrap: break-word;">${companyAddress}</p>` : ''}
                 ${companyPhone ? `<p style="font-size: 10px; margin: 0; font-weight: 600;">Tel: ${companyPhone}</p>` : ''}
-                ${companyEmail ? `<p style="font-size: 10px; margin: 0; font-weight: 600; word-break: break-all; overflow-wrap: break-word;">${companyEmail}</p>` : ''}
+                ${companyInfo?.email ? `<p style="font-size: 10px; margin: 0; font-weight: 600; word-break: break-all; overflow-wrap: break-word;">${companyInfo.email}</p>` : ''}
+                ${companyWebsite ? `<p style="font-size: 10px; margin: 0; font-weight: 600; word-break: break-all; overflow-wrap: break-word;">${companyWebsite}</p>` : ''}
                 ${taxId ? `<p style="font-size: 10px; margin: 0; font-weight: 600;">Tax ID: ${taxId}</p>` : ''}
             </div>
             
@@ -87,8 +126,13 @@ async function generateReceiptHTML(saleData) {
                     <span>${date.toLocaleTimeString()}</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-weight: 800;">
-                    <span>Receipt #:</span>
-                    <span>${saleData.receiptNumber || 'N/A'}</span>
+                    <span>Ticket #:</span>
+                    <span>${typeof getGrabioDisplayTicket === 'function' ? (getGrabioDisplayTicket(saleData) || saleData.receiptNumber || 'N/A') : (saleData.receiptNumber || 'N/A')}</span>
+                </div>
+                ${isRefund ? '<div style="text-align:center;font-weight:900;font-size:12px;margin-top:4px;">REFUND</div>' : ''}
+                <div style="display: flex; justify-content: space-between; font-weight: 800;">
+                    <span>Invoice:</span>
+                    <span>${typeof getGrabioInvoiceDisplay === 'function' ? getGrabioInvoiceDisplay(saleData) : (saleData.grabioInvoiceNumber || 'pending sync')}</span>
                 </div>
             </div>
             
@@ -152,21 +196,41 @@ async function generateReceiptHTML(saleData) {
             ` : ''}
             
             <!-- Customer Info -->
-            ${saleData.customerName || saleData.customerPhone ? `
+            ${(() => {
+                const customerName =
+                    saleData.customerName ||
+                    saleData.customerInfo?.name ||
+                    saleData.entryCustomerName ||
+                    '';
+                const customerPhone =
+                    saleData.customerPhone ||
+                    saleData.customerInfo?.phone ||
+                    saleData.entryCustomerPhone ||
+                    '';
+                if (!customerName && !customerPhone) return '';
+                return `
             <div style="margin-bottom: 6px; padding: 4px; border: 1px dashed #000; font-size: 9px;">
                 <div style="margin-bottom: 1px; font-weight: bold;">Customer:</div>
-                ${saleData.customerName ? `
+                ${customerName ? `
                 <div style="display: flex; justify-content: space-between; margin-bottom: 1px;">
                     <span>Name:</span>
-                    <span>${saleData.customerName}</span>
+                    <span>${customerName}</span>
                 </div>
                 ` : ''}
-                ${saleData.customerPhone ? `
+                ${customerPhone ? `
                 <div style="display: flex; justify-content: space-between;">
                     <span>Phone:</span>
-                    <span>${saleData.customerPhone}</span>
+                    <span>${customerPhone}</span>
                 </div>
                 ` : ''}
+            </div>`;
+            })()}
+            
+            ${saleData.eventTicketNumber || saleData.ticketNumber ? `
+            <div style="margin-bottom: 8px; padding: 6px; border: 2px solid #000; text-align: center; font-size: 11px; font-weight: 800;">
+                <div style="font-size: 9px; font-weight: 700; margin-bottom: 2px;">EVENT TICKET</div>
+                <div style="font-size: 16px; letter-spacing: 1px;">${saleData.eventTicketNumber || saleData.ticketNumber}</div>
+                ${saleData.eventName ? `<div style="font-size: 9px; font-weight: 600; margin-top: 4px;">${saleData.eventName}</div>` : ''}
             </div>
             ` : ''}
             
@@ -183,8 +247,6 @@ async function generateReceiptHTML(saleData) {
             <!-- Footer -->
             <div style="text-align: center; padding-top: 8px; border-top: 1px dashed #000; font-size: 8px;">
                 <p style="margin: 4px 0; font-size: 10px;">Thank you!</p>
-                ${companyWebsite ? `<p style="margin: 2px 0; word-break: break-all; overflow-wrap: break-word;">${companyWebsite}</p>` : ''}
-                <p style="margin: 4px 0; font-size: 7px; color: #666; word-break: break-all; overflow-wrap: break-word;">POS powered by www.aynbeirut.com</p>
             </div>
         </div>
     `;
@@ -251,7 +313,7 @@ function printReceipt() {
             <!DOCTYPE html>
             <html>
             <head>
-                <title>Receipt - Ayn Beirut POS</title>
+                <title>Receipt - Grabio POS</title>
                 <style>
                     * {
                         margin: 0;
@@ -301,7 +363,7 @@ function printReceipt() {
         <!DOCTYPE html>
         <html>
         <head>
-            <title>Receipt - Ayn Beirut POS</title>
+            <title>Receipt - Grabio POS</title>
             <style>
                 * {
                     margin: 0;

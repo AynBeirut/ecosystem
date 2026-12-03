@@ -76,8 +76,27 @@ function initProductManagement() {
 // MODAL MANAGEMENT
 // ===================================
 
+function setProductModalScope(scope) {
+    const simple = scope === 'simple';
+    const quick = document.getElementById('product-quick-actions');
+    const list = document.getElementById('product-list-section');
+    const database = document.getElementById('database-management-section');
+    const composed = document.getElementById('composed-product-card');
+    if (quick) quick.style.display = simple ? 'none' : '';
+    if (list) list.style.display = simple ? 'none' : '';
+    if (database) database.style.display = simple ? 'none' : '';
+    if (composed) composed.style.display = simple ? 'none' : '';
+    const title = document.querySelector('#product-modal .modal-header h2');
+    if (title) title.textContent = simple ? 'Add product' : 'Product Management';
+    const typeRow = document.getElementById('product-type-input')?.closest('.form-row');
+    if (typeRow) typeRow.style.display = simple ? 'none' : '';
+    const categoryTools = document.getElementById('manage-categories-btn');
+    if (categoryTools) categoryTools.style.display = simple ? 'none' : '';
+}
+
 function openProductManagement() {
     const modal = document.getElementById('product-modal');
+    setProductModalScope('full');
     modal.classList.add('show');
     hideAddProductForm(); // Start with form hidden
     refreshProductList();
@@ -91,10 +110,25 @@ function openProductManagementWithForm() {
         console.error('❌ Product modal not found');
         return;
     }
+    setProductModalScope('full');
     modal.classList.add('show');
     refreshProductList();
     updateDatabaseInfo();
     showAddProductForm(); // Show form immediately
+}
+
+function openSimpleProductForm() {
+    const modal = document.getElementById('product-modal');
+    if (!modal) return;
+    if (typeof renderCategoryDropdown === 'function') renderCategoryDropdown();
+    setProductModalScope('simple');
+    modal.classList.add('show');
+    const type = document.getElementById('product-type-input');
+    if (type) {
+        type.value = 'item';
+        if (typeof toggleProductTypeFields === 'function') toggleProductTypeFields();
+    }
+    showAddProductForm();
 }
 
 function showAddProductForm() {
@@ -236,6 +270,7 @@ function setupProductModal() {
     
     closeBtn.onclick = () => {
         modal.classList.remove('show');
+        setProductModalScope('full');
         cancelEdit();
     };
     
@@ -316,7 +351,20 @@ async function saveDefaultProducts() {
     console.log('✅ Default products saved to database');
 }
 
-async function saveProductToDB(product) {
+async function reserveNewProductId() {
+    await runExec('CREATE TABLE IF NOT EXISTS product_id_reservations (id INTEGER PRIMARY KEY)');
+    const id = await runExec(
+        `INSERT INTO product_id_reservations (id)
+         SELECT MAX(COALESCE((SELECT MAX(id) FROM products), 0),
+                    COALESCE((SELECT MAX(id) FROM product_id_reservations), 0)) + 1`
+    );
+    if (!Number.isSafeInteger(id) || id < 1) {
+        throw new Error('Could not assign a new product id');
+    }
+    return id;
+}
+
+async function saveProductToDB(product, { create = false } = {}) {
     if (!db) {
         console.error('Database not initialized');
         return false;
@@ -333,7 +381,8 @@ async function saveProductToDB(product) {
             { name: 'hourlyEnabled', type: 'INTEGER DEFAULT 0' },
             { name: 'firstHourRate', type: 'REAL DEFAULT 0' },
             { name: 'additionalHourRate', type: 'REAL DEFAULT 0' },
-            { name: 'serviceDuration', type: 'INTEGER DEFAULT 60' }
+            { name: 'serviceDuration', type: 'INTEGER DEFAULT 60' },
+            { name: 'grabioProductId', type: 'TEXT' }
         ];
         
         for (const column of columnsToAdd) {
@@ -350,10 +399,22 @@ async function saveProductToDB(product) {
             }
         }
         
-        // Save product with all columns
+        let remoteKey = String(product.grabioProductId || '').trim();
+        if (!remoteKey) {
+            try {
+                const existing = await runQuery('SELECT grabioProductId FROM products WHERE id = ?', [product.id]);
+                remoteKey = existing && existing[0] && existing[0].grabioProductId
+                    ? String(existing[0].grabioProductId)
+                    : '';
+            } catch (lookupError) {
+                remoteKey = '';
+            }
+        }
+
+        // A create must fail on an existing ID or barcode rather than replacing another product.
         await runExec(
-            `INSERT OR REPLACE INTO products (id, name, category, type, price, cost, icon, barcode, stock, unit, hourlyEnabled, firstHourRate, additionalHourRate, serviceDuration, description, createdAt, updatedAt, synced) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            `${create ? 'INSERT' : 'INSERT OR REPLACE'} INTO products (id, name, category, type, price, cost, icon, barcode, stock, unit, hourlyEnabled, firstHourRate, additionalHourRate, serviceDuration, description, createdAt, updatedAt, synced, grabioProductId) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
             [
                 product.id, 
                 product.name, 
@@ -371,7 +432,8 @@ async function saveProductToDB(product) {
                 product.serviceDuration || 60,
                 product.description || '', 
                 product.createdAt || Date.now(), 
-                Date.now()
+                Date.now(),
+                remoteKey || null
             ]
         );
         
@@ -408,6 +470,12 @@ async function deleteProductFromDB(productId) {
 
 async function addNewProduct() {
     console.log('\n📝 === ADD NEW PRODUCT STARTED ===');
+    const signedIn = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+    if (signedIn && signedIn.role === 'cashier') {
+        const typeEl = document.getElementById('product-type-input');
+        if (typeEl) typeEl.value = 'item';
+        if (typeof toggleProductTypeFields === 'function') toggleProductTypeFields();
+    }
     
     const name = document.getElementById('product-name-input').value.trim();
     const category = document.getElementById('product-category-input').value;
@@ -443,10 +511,11 @@ async function addNewProduct() {
         console.log('  • Cost input value (raw):', costInput?.value);
         
         cost = parseFloat(costInput?.value) || 0;
-        stock = 0; // Stock starts at 0, managed through deliveries
+        const stockRaw = parseFloat(document.getElementById('product-stock-input')?.value);
+        stock = Number.isFinite(stockRaw) && stockRaw >= 0 ? stockRaw : 1;
         
         console.log('  • Parsed Cost:', cost);
-        console.log('  • Initial Stock: 0');
+        console.log('  • Initial Stock:', stock);
     } else if (type === 'raw_material') {
         const costInput = document.getElementById('product-cost-input-raw');
         const unitInput = document.getElementById('product-unit-input');
@@ -504,9 +573,17 @@ async function addNewProduct() {
         return;
     }
     
-    // Generate new ID
-    const products = await loadProductsFromDB();
-    const newId = products.length > 0 ? Math.max(...products.map(p => p.id)) + 1 : 1;
+    let newId;
+    try {
+        newId = await reserveNewProductId();
+    } catch (error) {
+        console.error('Failed to reserve a product id:', error);
+        alert('❌ Could not assign a new product id');
+        return;
+    }
+    const remoteKey = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+        ? `local-${crypto.randomUUID()}`
+        : `local-${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
     console.log('🆔 Generated new ID:', newId);
     
     const newProduct = {
@@ -523,7 +600,8 @@ async function addNewProduct() {
         hourlyEnabled: hourlyEnabled,
         firstHourRate: firstHourRate,
         additionalHourRate: additionalHourRate,
-        serviceDuration: serviceDuration
+        serviceDuration: serviceDuration,
+        grabioProductId: remoteKey
     };
     
     console.log('\n💾 Product object to save:');
@@ -531,7 +609,15 @@ async function addNewProduct() {
     
     try {
         console.log('💾 Calling saveProductToDB...');
-        await saveProductToDB(newProduct);
+        if (!await saveProductToDB(newProduct, { create: true })) return;
+
+        if (typeof queueGrabioProducts === 'function' && typeof isGrabioPaired === 'function' && isGrabioPaired()) {
+            try {
+                await queueGrabioProducts([newProduct]);
+            } catch (syncError) {
+                console.warn('[Grabio] New product was saved locally and queued for the next sync:', syncError);
+            }
+        }
         
         // Update global products array
         await reloadProducts();
@@ -991,9 +1077,11 @@ function importProducts() {
                 // Save all products
                 for (const product of products) {
                     // Ensure unique IDs
-                    const existing = await loadProductsFromDB();
-                    const maxId = existing.length > 0 ? Math.max(...existing.map(p => p.id)) : 0;
-                    product.id = maxId + 1;
+                    const idRows = await runQuery('SELECT COALESCE(MAX(id), 0) AS maxId FROM products');
+                    product.id = Number(idRows && idRows[0] && idRows[0].maxId) + 1;
+                    product.grabioProductId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                        ? `local-${crypto.randomUUID()}`
+                        : `local-${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
                     
                     await saveProductToDB(product);
                 }
@@ -2173,6 +2261,7 @@ window.showAddProductForm = showAddProductForm;
 window.hideAddProductForm = hideAddProductForm;
 window.openProductManagement = openProductManagement;
 window.openProductManagementWithForm = openProductManagementWithForm;
+window.openSimpleProductForm = openSimpleProductForm;
 window.restoreBackupByKey = restoreBackupByKey;
 window.deleteBackupByKey = deleteBackupByKey;
 window.showReceiveStockModal = showReceiveStockModal;

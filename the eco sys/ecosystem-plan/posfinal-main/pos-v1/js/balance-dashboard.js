@@ -550,7 +550,7 @@ async function exportBalanceReport() {
     }
     
     // Get company info from database
-    let companyName = 'AYN BEIRUT POS';
+    let companyName = 'GRABIO POS';
     try {
         const companyInfo = await runQuery('SELECT * FROM company_info WHERE id = 1');
         if (companyInfo && companyInfo.length > 0 && companyInfo[0].companyName) {
@@ -588,7 +588,7 @@ Total Pending: $${balanceData.balance.pending.toFixed(2)}
 Projected Balance: $${balanceData.balance.projected.toFixed(2)}
 
 ---
-Powered by Ayn Beirut POS
+Powered by Grabio POS
     `.trim();
     
     // Create download

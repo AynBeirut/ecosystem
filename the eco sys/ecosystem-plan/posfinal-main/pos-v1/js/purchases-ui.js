@@ -106,7 +106,11 @@ function initPurchases() {
 async function openPurchasesModal() {
     const modal = document.getElementById('purchases-modal');
     if (modal) {
-        modal.style.display = 'block';
+        if (typeof window.openAdminChildModal === 'function') {
+            window.openAdminChildModal(modal);
+        } else {
+            modal.style.display = 'block';
+        }
         
         console.log('📦 Opening Purchases Modal...');
         
@@ -175,14 +179,22 @@ function setupPurchasesModalCloseButtons() {
             const closeBtn = modal.querySelector('.modal-close');
             if (closeBtn) {
                 closeBtn.addEventListener('click', () => {
-                    modal.style.display = 'none';
+                    if (modalId === 'purchases-modal' && typeof window.closeAdminChildModal === 'function') {
+                        window.closeAdminChildModal(modal);
+                    } else {
+                        modal.style.display = 'none';
+                    }
                 });
             }
             
             // Close when clicking outside (only for this modal)
             modal.addEventListener('click', (e) => {
                 if (e.target === modal) {
-                    modal.style.display = 'none';
+                    if (modalId === 'purchases-modal' && typeof window.closeAdminChildModal === 'function') {
+                        window.closeAdminChildModal(modal);
+                    } else {
+                        modal.style.display = 'none';
+                    }
                 }
             });
         }
@@ -423,9 +435,40 @@ async function submitDelivery() {
         };
         
         const deliveryId = await createDelivery(deliveryData);
-        
-        alert(`✅ Delivery received successfully!\nDelivery ID: ${deliveryId}`);
-        
+        const totalAmount = items.reduce((sum, item) => sum + (item.quantity * item.unitCost), 0);
+        let grabioPoLabel = 'pending sync';
+        if (typeof pushGrabioPurchase === 'function') {
+            const supplierRow = typeof runQuery === 'function'
+                ? runQuery('SELECT name FROM suppliers WHERE id = ?', [supplierId])
+                : [];
+            try {
+                const purchaseResult = await pushGrabioPurchase({
+                    id: String(deliveryId),
+                    supplierId: String(supplierId),
+                    supplierName: supplierRow?.[0]?.name || '',
+                    date: new Date(deliveryDate).toISOString(),
+                    invoiceNumber,
+                    items,
+                    totalAmount,
+                    amountPaid: totalAmount,
+                    paymentStatus: 'paid',
+                    status: 'received',
+                    notes
+                });
+                grabioPoLabel =
+                    (purchaseResult && purchaseResult.poNumber) ||
+                    (typeof formatGrabioPurchaseLabel === 'function'
+                        ? formatGrabioPurchaseLabel(purchaseResult?.poNumber)
+                        : '') ||
+                    'pending sync';
+            } catch (error) {
+                console.warn('[Grabio] Purchase sync:', error);
+            }
+        }
+
+        alert(
+            `✅ Delivery received successfully!\nDelivery ID: ${deliveryId}\nGrabio: ${grabioPoLabel}`
+        );
         // Clear form
         clearDeliveryForm();
         

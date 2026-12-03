@@ -24,6 +24,7 @@ function hideLoadingScreen() {
         console.log('✅ Loading screen hidden');
     }
     if (posApp) {
+        posApp.classList.remove('d-none');
         posApp.style.display = 'flex';
         console.log('✅ POS app shown');
     } else {
