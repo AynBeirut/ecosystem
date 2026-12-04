@@ -145,6 +145,63 @@
                             </div>
                         </div>
                         <div class="status-dropdown-divider"></div>
+                        <div class="order-settings-dropdown-section">
+                            <div class="section-header-label">ORDER SETTINGS</div>
+                            <div class="cart-totals">
+                                <div class="cart-compact-controls">
+                                    <div class="cart-compact-control">
+                                        <label for="discount-amount">Discount</label>
+                                        <span class="compact-input-wrap">
+                                            <input type="number" id="discount-amount" value="0" min="0" max="100" step="1" class="discount-input" aria-label="Discount percent">
+                                            <span>%</span>
+                                        </span>
+                                    </div>
+                                    <label class="cart-compact-control tax-compact-control" for="tax-enabled">
+                                        <span>Tax</span>
+                                        <span class="tax-switch">
+                                            <input type="checkbox" id="tax-enabled" checked>
+                                            <span>11%</span>
+                                        </span>
+                                    </label>
+                                </div>
+                                <div class="total-row total-final cart-total-header-interactive" id="cart-total-header" onclick="toggleCartDetails()">
+                                    <span>Total:</span>
+                                    <span>
+                                        <span id="total">$0.00</span>
+                                        <span id="cart-toggle-icon" class="cart-toggle-icon">▼</span>
+                                    </span>
+                                </div>
+                                <div id="cart-details" class="d-none">
+                                    <div class="total-row">
+                                        <span>Subtotal:</span>
+                                        <span id="subtotal">$0.00</span>
+                                    </div>
+                                    <div class="total-row cart-tax-detail">
+                                        <span>Tax (11%):</span>
+                                        <span id="tax">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="grabio-event-sale-panel" class="grabio-event-sale-panel disabled">
+                                <div class="grabio-event-sale-row">
+                                    <div class="grabio-event-sale-copy">
+                                        <span class="grabio-event-sale-label">Grabio event</span>
+                                        <span id="grabio-event-sale-name" class="grabio-event-sale-name">No active event</span>
+                                        <span id="grabio-event-package-summary" class="grabio-event-package-line"></span>
+                                    </div>
+                                    <select id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" disabled aria-label="Use Grabio event for this sale">
+                                        <option value="off">● OFF</option>
+                                        <option value="on">● ON</option>
+                                    </select>
+                                </div>
+                                <div id="grabio-event-expired-alert" class="grabio-event-expired-alert d-none" role="alert">
+                                    <span id="grabio-event-expired-alert-text">Event time passed — close this event</span>
+                                    <button type="button" id="grabio-event-close-expired-btn" class="grabio-event-close-expired-btn" onclick="closeGrabioExpiredEventFromAlert()">Close event</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="status-dropdown-divider"></div>
                         <div class="theme-toggle-section">
                             <div class="section-header-label">THEME</div>
                             <button id="light-theme-btn" class="status-dropdown-item theme-btn" data-theme="light">
@@ -201,60 +258,6 @@
                 </div>
 
                 <div class="cart-footer">
-                    <div class="cart-totals">
-                        <div class="cart-compact-controls">
-                            <div class="cart-compact-control">
-                                <label for="discount-amount">Discount</label>
-                                <span class="compact-input-wrap">
-                                    <input type="number" id="discount-amount" value="0" min="0" max="100" step="1" class="discount-input" aria-label="Discount percent">
-                                    <span>%</span>
-                                </span>
-                            </div>
-                            <label class="cart-compact-control tax-compact-control" for="tax-enabled">
-                                <span>Tax</span>
-                                <span class="tax-switch">
-                                    <input type="checkbox" id="tax-enabled" checked>
-                                    <span>11%</span>
-                                </span>
-                            </label>
-                        </div>
-                        <div class="total-row total-final cart-total-header-interactive" id="cart-total-header" onclick="toggleCartDetails()">
-                            <span>Total:</span>
-                            <span>
-                                <span id="total">$0.00</span>
-                                <span id="cart-toggle-icon" class="cart-toggle-icon">▼</span>
-                            </span>
-                        </div>
-                        <div id="cart-details" class="d-none">
-                            <div class="total-row">
-                                <span>Subtotal:</span>
-                                <span id="subtotal">$0.00</span>
-                            </div>
-                            <div class="total-row cart-tax-detail">
-                                <span>Tax (11%):</span>
-                                <span id="tax">$0.00</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="grabio-event-sale-panel" class="grabio-event-sale-panel disabled" style="background:transparent!important;border:1px solid var(--grabio-border,#dcefe9);box-shadow:none;">
-                        <div class="grabio-event-sale-row">
-                            <div class="grabio-event-sale-copy">
-                                <span class="grabio-event-sale-label">Grabio event</span>
-                                <span id="grabio-event-sale-name" class="grabio-event-sale-name">No active event</span>
-                                <span id="grabio-event-package-summary" class="grabio-event-package-line"></span>
-                            </div>
-                            <select id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" disabled aria-label="Use Grabio event for this sale">
-                                <option value="off">● OFF</option>
-                                <option value="on">● ON</option>
-                            </select>
-                        </div>
-                        <div id="grabio-event-expired-alert" class="grabio-event-expired-alert d-none" role="alert">
-                            <span id="grabio-event-expired-alert-text">Event time passed — close this event</span>
-                            <button type="button" id="grabio-event-close-expired-btn" class="grabio-event-close-expired-btn" onclick="closeGrabioExpiredEventFromAlert()">Close event</button>
-                        </div>
-                    </div>
-
                     <div class="checkout-actions">
                         <button id="place-order-btn" class="btn-place-order" disabled>
                             📋 Place Order
