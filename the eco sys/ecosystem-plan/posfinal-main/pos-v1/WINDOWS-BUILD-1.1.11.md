@@ -51,8 +51,8 @@ Built on Windows 10 x64 from branch `pos-1.1.11-windows` (commit `3f2c460`).
 | Field | Value |
 | --- | --- |
 | File | `dist/Grabio-POS-1.1.11-Setup.exe` |
-| Size | 78,245,510 bytes |
-| SHA-256 | `A508A770D61F2FDD3B9C1EA7CA908176E8BC64D130439569B76B97B728B66007` |
+| Size | 78,245,378 bytes |
+| SHA-256 | `BED160E9D3D53A6B48EA7EDA0E0574A6A88763E7F6C47E08D3A2F8080EAD5E9B` |
 | App exe version | 1.1.11 (ProductName "Grabio POS", PE machine 0x8664 = x64) |
 | Authenticode | NotSigned — no Windows code-signing certificate is configured in this repo |
 
@@ -70,12 +70,12 @@ The final 1.1.11 rebuild compacts the Current Order footer:
 - The refreshed NSIS artifact keeps version 1.1.11 and replaces the earlier
   1.1.11 upload.
 
-The next refinement moves the full order-settings block (discount, tax, total,
-event state) into the Online dropdown above the theme choices. This expands the
-Current Order list from about 190px to 402px on the verified 1024px-wide
-Windows layout. The cart footer now contains only Place Order and Pay Now.
+The corrected refinement moves only the Grabio Event block into the Online
+dropdown above the theme choices. Discount, tax and total remain in Current
+Order. The event panel is no longer consuming cart-footer space, while checkout
+calculations and controls stay in the order panel.
 The final SHA-256 is
-`A508A770D61F2FDD3B9C1EA7CA908176E8BC64D130439569B76B97B728B66007`.
+`BED160E9D3D53A6B48EA7EDA0E0574A6A88763E7F6C47E08D3A2F8080EAD5E9B`.
 
 ### Verification performed on the build machine
 

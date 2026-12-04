@@ -1103,12 +1103,10 @@ html {
 
 .status-dropdown .cart-totals {
     margin: 0;
-    padding: 8px 10px 4px;
-    border-radius: 10px;
 }
 
 .status-dropdown .grabio-event-sale-panel {
-    margin: 8px 0 0;
+    margin: 0;
 }
 
 .status-dropdown .grabio-event-sale-name {
