@@ -51,13 +51,25 @@ Built on Windows 10 x64 from branch `pos-1.1.11-windows` (commit `3f2c460`).
 | Field | Value |
 | --- | --- |
 | File | `dist/Grabio-POS-1.1.11-Setup.exe` |
-| Size | 78,244,950 bytes |
-| SHA-256 | `0F18675104CD3214E540036BC4C9F5BA5638D4DA2369C47DDFF3A9A111494744` |
+| Size | 78,245,296 bytes |
+| SHA-256 | `CDF45D11D52C224801FE9ADFC4E99309C135A26F860D1938C9547BC4DF187836` |
 | App exe version | 1.1.11 (ProductName "Grabio POS", PE machine 0x8664 = x64) |
 | Authenticode | NotSigned — no Windows code-signing certificate is configured in this repo |
 
 Executable resource editing ran normally (version resources present); the Mac
 workaround that disabled it was not carried over.
+
+### Cart layout refinement — 2026-12-04
+
+The final 1.1.11 rebuild compacts the Current Order footer:
+
+- Discount and tax share one compact control row.
+- Grabio Event uses a colored ON/OFF dropdown (`OFF` red, `ON` green).
+- Cart rows keep 44px touch targets but use tighter padding and spacing, so
+  more order lines remain visible above the fixed footer.
+- The refreshed NSIS artifact keeps version 1.1.11 and replaces the earlier
+  1.1.11 upload; its final SHA-256 is
+  `CDF45D11D52C224801FE9ADFC4E99309C135A26F860D1938C9547BC4DF187836`.
 
 ### Verification performed on the build machine
 

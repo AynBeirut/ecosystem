@@ -352,8 +352,15 @@ body,
 }
 
 .grabio-event-sale-toggle[aria-pressed="false"] {
-    color: var(--grabio-ink);
-    border-color: var(--grabio-border);
+    color: #b91c1c;
+    border-color: #ef4444;
+    background: #fff1f2;
+}
+
+.grabio-event-sale-toggle[data-state="on"] {
+    color: #047857;
+    border-color: #059669;
+    background: #ecfdf5;
 }
 
 .cart-header {

@@ -2068,9 +2068,10 @@ function createGrabioEventToggleMarkup() {
                     <span id="grabio-event-sale-name" class="grabio-event-sale-name">No active event</span>
                     <span id="grabio-event-package-summary" class="grabio-event-package-line"></span>
                 </div>
-                <button id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" type="button" disabled>
-                    OFF
-                </button>
+                <select id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" disabled aria-label="Use Grabio event for this sale">
+                    <option value="off">● OFF</option>
+                    <option value="on">● ON</option>
+                </select>
             </div>
             <div id="grabio-event-expired-alert" class="grabio-event-expired-alert d-none" role="alert">
                 <span id="grabio-event-expired-alert-text">Event time passed — close this event</span>
@@ -2099,8 +2100,8 @@ function bindGrabioEventUiHandlers() {
     grabioEventUiBound = true;
 
     const toggle = document.getElementById('grabio-event-sale-toggle');
-    toggle?.addEventListener('click', () => {
-        setCurrentSaleEventLinked(!grabioCurrentSaleEventLinked);
+    toggle?.addEventListener('change', () => {
+        setCurrentSaleEventLinked(toggle.value === 'on');
     });
 
     const closeBtn = document.getElementById('grabio-event-close-expired-btn');
@@ -2296,11 +2297,12 @@ function renderGrabioEventSaleToggle() {
     }
     if (toggle) {
         toggle.disabled = !hasActiveEvent;
-        toggle.textContent = hasActiveEvent && grabioCurrentSaleEventLinked ? 'ON' : 'OFF';
+        toggle.value = hasActiveEvent && grabioCurrentSaleEventLinked ? 'on' : 'off';
         toggle.setAttribute(
             'aria-pressed',
             hasActiveEvent && grabioCurrentSaleEventLinked ? 'true' : 'false'
         );
+        toggle.dataset.state = hasActiveEvent && grabioCurrentSaleEventLinked ? 'on' : 'off';
         toggle.title = hasActiveEvent
             ? 'ON = menu sales go to this event. Guest name is asked on payment.'
             : 'No active Grabio event';

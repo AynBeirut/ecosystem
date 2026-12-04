@@ -202,9 +202,21 @@
 
                 <div class="cart-footer">
                     <div class="cart-totals">
-                        <div class="total-row cart-discount-row">
-                            <label for="discount-amount">Discount (%)</label>
-                            <input type="number" id="discount-amount" value="0" min="0" max="100" step="1" class="discount-input" aria-label="Discount percent">
+                        <div class="cart-compact-controls">
+                            <div class="cart-compact-control">
+                                <label for="discount-amount">Discount</label>
+                                <span class="compact-input-wrap">
+                                    <input type="number" id="discount-amount" value="0" min="0" max="100" step="1" class="discount-input" aria-label="Discount percent">
+                                    <span>%</span>
+                                </span>
+                            </div>
+                            <label class="cart-compact-control tax-compact-control" for="tax-enabled">
+                                <span>Tax</span>
+                                <span class="tax-switch">
+                                    <input type="checkbox" id="tax-enabled" checked>
+                                    <span>11%</span>
+                                </span>
+                            </label>
                         </div>
                         <div class="total-row total-final cart-total-header-interactive" id="cart-total-header" onclick="toggleCartDetails()">
                             <span>Total:</span>
@@ -218,11 +230,8 @@
                                 <span>Subtotal:</span>
                                 <span id="subtotal">$0.00</span>
                             </div>
-                            <div class="total-row">
-                                <label class="discount-label">
-                                    <input type="checkbox" id="tax-enabled" checked>
-                                    <span>Tax (11%):</span>
-                                </label>
+                            <div class="total-row cart-tax-detail">
+                                <span>Tax (11%):</span>
                                 <span id="tax">$0.00</span>
                             </div>
                         </div>
@@ -235,9 +244,10 @@
                                 <span id="grabio-event-sale-name" class="grabio-event-sale-name">No active event</span>
                                 <span id="grabio-event-package-summary" class="grabio-event-package-line"></span>
                             </div>
-                            <button id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" type="button" disabled>
-                                OFF
-                            </button>
+                            <select id="grabio-event-sale-toggle" class="grabio-event-sale-toggle" disabled aria-label="Use Grabio event for this sale">
+                                <option value="off">● OFF</option>
+                                <option value="on">● ON</option>
+                            </select>
                         </div>
                         <div id="grabio-event-expired-alert" class="grabio-event-expired-alert d-none" role="alert">
                             <span id="grabio-event-expired-alert-text">Event time passed — close this event</span>
