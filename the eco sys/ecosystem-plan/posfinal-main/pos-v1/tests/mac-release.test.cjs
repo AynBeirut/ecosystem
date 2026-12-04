@@ -39,6 +39,7 @@ test('Mac release pins the verified Developer ID fingerprint even when App Store
         `  2) ${'B'.repeat(40)} "Developer ID Application: Anwar Abou Hassan (H4T4QUZG2B)"\n`
     );
     assert.equal(config.mac.identity, 'B'.repeat(40));
+    assert.equal(Object.keys(config.mac.notarize).length, 0);
 });
 
 test('Mac release refuses missing notarization profile and conflicting Apple credentials', () => {

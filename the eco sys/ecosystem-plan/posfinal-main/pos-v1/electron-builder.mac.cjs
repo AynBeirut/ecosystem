@@ -45,7 +45,7 @@ module.exports = {
         hardenedRuntime: true,
         entitlements: 'build/entitlements.mac.plist',
         entitlementsInherit: 'build/entitlements.mac.plist',
-        notarize: { teamId: 'H4T4QUZG2B' },
+        notarize: process.env.APPLE_KEYCHAIN_PROFILE ? {} : { teamId: 'H4T4QUZG2B' },
         artifactName: 'Grabio-POS-${version}-mac-${arch}.${ext}',
     },
 };
