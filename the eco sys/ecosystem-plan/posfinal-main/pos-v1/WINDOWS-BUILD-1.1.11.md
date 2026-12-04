@@ -77,6 +77,20 @@ calculations and controls stay in the order panel.
 The final SHA-256 is
 `BED160E9D3D53A6B48EA7EDA0E0574A6A88763E7F6C47E08D3A2F8080EAD5E9B`.
 
+### Note for Mac build
+
+Mirror the UI-only correction in `index.html` and `css/styles.css`:
+
+1. Keep Discount, Tax and Total in the Current Order footer.
+2. Move only `#grabio-event-sale-panel` into `#status-dropdown`, above the
+   theme section (`#light-theme-btn`, `#colorful-theme-btn`, `#dark-theme-btn`).
+3. Keep the existing event IDs and JavaScript handlers unchanged.
+
+Do not move `discount-amount`, `tax-enabled`, `total`, `subtotal`, `tax`,
+`cart-total-header`, or `cart-details` into the status dropdown. The earlier
+Windows attempt did that and was corrected. Rebuild and test the Mac installer
+before replacing any published Mac artifact.
+
 ### Verification performed on the build machine
 
 - `node --test tests/product-creation.test.cjs` — 2/2 pass (fresh ID allocation
