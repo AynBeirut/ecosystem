@@ -91,6 +91,29 @@ Do not move `discount-amount`, `tax-enabled`, `total`, `subtotal`, `tax`,
 Windows attempt did that and was corrected. Rebuild and test the Mac installer
 before replacing any published Mac artifact.
 
+### Isolated tenant verification — 2026-12-05
+
+The public 1.1.11 installer was downloaded, hash-checked, and installed in a
+dedicated QA path. Pairing/sync tests used separate test-only app copies with
+independent Electron user-data and SQLite paths; the installed production POS
+database at `C:\AynBeirutPOS-Data` was not cleared, copied over, or replaced.
+
+| Tenant | Pairing | Heartbeat / catalog | Cross-tenant check | Cleanup |
+| --- | --- | --- | --- | --- |
+| E-Moove (`EZfuoNQFTJVU4cubNuckpp4K7zw2`) | Passed; exact store ID returned | Passed; 50 catalog products | Every returned product belonged to E-Moove | QA device and code removed; location count restored from 7 to 7 |
+| Little Hands (`8WgfKtgaE8aAXdqFhIfweEo5WFq2`) | Passed; exact store ID returned | Passed; 149 catalog products | Every returned product belonged to Little Hands | QA device and code removed; location count restored from 5 to 5 |
+| Yellow Eco Energy (`yellow-eco-energy`) | Paired to exact store ID | Blocked: heartbeat returned 403 `POS module not enabled` | Pairing route did not cross into another tenant; catalog sync could not run | QA device and code removed; location count restored from 0 to 0 |
+
+Important blocker: the deployed `/pos/pairing-code` endpoint currently returns
+403 `Unauthorized` even for the verified E-Moove owner UID/store pair, while
+the repository source authorizes `uid === storeId`. For this read-only test,
+temporary six-digit lookup records equivalent to that endpoint's source were
+created with the approved admin service account and consumed through the real
+`/pos/pair` endpoint. No Cloud Function, rule, or source deployment was made.
+
+No QA product, order, sale, or refund was created. A final Firestore sweep found
+zero QA device records and zero QA pairing-code records for all three stores.
+
 ### Verification performed on the build machine
 
 - `node --test tests/product-creation.test.cjs` — 2/2 pass (fresh ID allocation
@@ -108,13 +131,44 @@ before replacing any published Mac artifact.
 ### Publish state
 
 - Uploaded `pos/Grabio-POS-1.1.11-Setup.exe` to
-  `market-flow-7b074.firebasestorage.app` (MD5 verified against the local file).
+  `market-flow-7b074.firebasestorage.app` (MD5 `eIDH84eMby0TqDqKd9Wq9w==`
+  verified against the local file).
 - Updated compatibility object `pos/Grabio-POS-Setup.exe` to the same content.
 - The previous (2026-09-25) build was preserved first as
   `pos/archive/Grabio-POS-Setup-backup-2026-09-25-build.exe`.
-- Public read of `pos/` is still denied by the **deployed** storage rules
-  (HTTP 403). Warning: the `storage.rules` file in the platform repo is stale
-  and does not match the deployed ruleset (deployed rules use
-  `store-media/{storeId}` with Firestore lookups). Do not deploy that file
-  as-is; add a `pos/{filename}` public-read block to the deployed ruleset
-  instead.
+- Public download verified on 2026-12-26 after the `pos/{filename}` read-only
+  block was merged into the deployed storage ruleset:
+  - Firebase Storage versioned URL
+    `https://firebasestorage.googleapis.com/v0/b/market-flow-7b074.firebasestorage.app/o/pos%2FGrabio-POS-1.1.11-Setup.exe?alt=media`
+    — HTTP 200, `78,245,378` bytes, streamed SHA-256
+    `BED160E9D3D53A6B48EA7EDA0E0574A6A88763E7F6C47E08D3A2F8080EAD5E9B`.
+  - Firebase Storage compatibility URL
+    `https://firebasestorage.googleapis.com/v0/b/market-flow-7b074.firebasestorage.app/o/pos%2FGrabio-POS-Setup.exe?alt=media`
+    — HTTP 200, `78,245,378` bytes, matching GCS `md5Hash` / `crc32c` / `ETag`
+    `"7880c7f3878c6f2d13a83a8a77d5aaf7"`.
+  - Live `https://grabio.space/admin/pos` displays `Desktop POS v1.1.11` with
+    only the Windows 64-bit download button enabled
+    (`https://media.grabio.online/pos/Grabio-POS-1.1.11-Setup.exe`, HTTP 200,
+    `78,245,378` bytes, same `ETag` `"7880c7f3878c6f2d13a83a8a77d5aaf7"`); Mac
+    download links remain disabled.
+  - Warning: the `storage.rules` file in the platform repo is stale and does
+    not match the deployed ruleset (deployed rules use `store-media/{storeId}`
+    with Firestore lookups). Do not deploy that file as-is.
+
+### Remaining blockers (as of 2026-12-26)
+
+- **Code signing**: `Grabio-POS-1.1.11-Setup.exe` is `NotSigned` (no Windows
+  Authenticode certificate configured in this repo).
+- **Live `/admin/pos` vs POS API backend split**: live `https://grabio.space/admin/pos`
+  generates pairing codes via Supabase
+  (`https://iaxpihcyasvtnjetnhde.supabase.co/functions/v1/pos/pairing-code`),
+  whereas Grabio POS `1.1.11` (`js/grabio/grabio-config.js`) targets Firebase
+  Cloud Run (`https://api-5nbn2jdbxa-uc.a.run.app`), whose `/pos/pairing-code`
+  endpoint also returned HTTP 403 `Unauthorized` during the 2026-12-05 check.
+- **Legacy platform repo label**: `grabio.space` / `ecosystem` `main`
+  `src/pages/admin/PosPairing.tsx` still displays `Windows v1.1.0` (its URL
+  points to `pos/Grabio-POS-Setup.exe`, which serves `1.1.11`), while live
+  `https://grabio.space` is deployed from the Supabase workspace at `v1.1.11`.
+- **Yellow Eco Energy**: store `yellow-eco-energy` heartbeat remains blocked
+  with HTTP 403 `POS module not enabled` until the POS module is enabled on
+  that store.
