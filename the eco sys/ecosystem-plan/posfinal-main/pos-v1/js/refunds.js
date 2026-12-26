@@ -846,6 +846,26 @@ async function authenticateAndProcessRefund(saleId) {
             // Get the refund ID that was just inserted
             const refundIdResult = runQuery('SELECT last_insert_rowid() as id');
             const refundId = refundIdResult[0]?.id;
+            const grabioRefundId = typeof grabioFreshRefundKey === 'function'
+                ? grabioFreshRefundKey()
+                : `ref-${(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                    ? crypto.randomUUID()
+                    : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`}`;
+            try {
+                if (typeof ensureGrabioRefundIdColumn === 'function') {
+                    await ensureGrabioRefundIdColumn();
+                } else {
+                    const cols = runQuery('PRAGMA table_info(refunds)') || [];
+                    if (!cols.some((col) => col && col.name === 'grabioRefundId')) {
+                        await runExec('ALTER TABLE refunds ADD COLUMN grabioRefundId TEXT');
+                    }
+                }
+                if (refundId !== undefined && refundId !== null) {
+                    await runExec('UPDATE refunds SET grabioRefundId = ? WHERE id = ?', [grabioRefundId, refundId]);
+                }
+            } catch (refundKeyError) {
+                console.warn('Could not persist refunds.grabioRefundId:', refundKeyError);
+            }
             
             // Restore stock for refunded items with proper logging (only for physical products)
             for (const item of itemsToRefund) {
@@ -987,7 +1007,9 @@ async function authenticateAndProcessRefund(saleId) {
                     ? (getGrabioLocalSaleId(linkedSale) || grabioLocalSaleId)
                     : grabioLocalSaleId;
                 queueGrabioRefund({
-                    id: String(refundId),
+                    id: grabioRefundId,
+                    grabioRefundId,
+                    localRefundId: String(refundId),
                     saleId: linkedSaleId,
                     localSaleId: linkedSaleId,
                     refundAmount,

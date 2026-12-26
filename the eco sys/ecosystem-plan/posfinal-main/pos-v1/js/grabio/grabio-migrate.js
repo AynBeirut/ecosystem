@@ -407,28 +407,45 @@ async function syncRecipesBatch(auth, items) {
 }
 
 async function syncRefundsBatch(auth, items) {
+    if (typeof ensureGrabioRefundIdColumn === 'function') {
+        await ensureGrabioRefundIdColumn();
+    }
+    const payloadRefunds = [];
+    for (const r of items) {
+        const saleRows = typeof runQuery === 'function' ? runQuery('SELECT id, timestamp, notes FROM sales WHERE id = ?', [r.saleId]) : [];
+        const sale = saleRows && saleRows[0] ? saleRows[0] : null;
+        const localSaleId = sale && typeof getGrabioLocalSaleId === 'function'
+            ? getGrabioLocalSaleId(sale)
+            : String(r.saleId || '');
+        const remoteRefundId = typeof grabioRefundPushId === 'function'
+            ? grabioRefundPushId(r)
+            : (String(r.grabioRefundId || '').trim() || `ref-${(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`}`);
+        if (!String(r.grabioRefundId || '').trim() && r.id !== undefined && r.id !== null && typeof runExec === 'function') {
+            try {
+                await runExec('UPDATE refunds SET grabioRefundId = ? WHERE id = ?', [remoteRefundId, r.id]);
+            } catch (_) {
+                // ignore if column unavailable
+            }
+        }
+        payloadRefunds.push({
+            id: remoteRefundId,
+            grabioRefundId: remoteRefundId,
+            localRefundId: String(r.id || ''),
+            saleId: localSaleId,
+            localSaleId,
+            refundAmount: Number(r.refundAmount) || 0,
+            refundType: String(r.refundType || 'full'),
+            refundItems: parseJsonSafe(r.refundItems, []),
+            reason: String(r.reason || ''),
+            approvedBy: String(r.approvedBy || ''),
+            processedBy: String(r.processedBy || ''),
+            timestamp: r.timestamp ? new Date(Number(r.timestamp)).toISOString() : '',
+            paymentMethod: String(r.paymentMethod || 'cash')
+        });
+    }
     return postBulkData('/pos/refunds', {
         storeId: auth.storeId, deviceId: auth.deviceId, deviceToken: auth.deviceToken,
-        refunds: items.map(r => {
-            const saleRows = typeof runQuery === 'function' ? runQuery('SELECT id, timestamp, notes FROM sales WHERE id = ?', [r.saleId]) : [];
-            const sale = saleRows && saleRows[0] ? saleRows[0] : null;
-            const localSaleId = sale && typeof getGrabioLocalSaleId === 'function'
-                ? getGrabioLocalSaleId(sale)
-                : String(r.saleId || '');
-            return {
-                id: String(r.id||''),
-                saleId: localSaleId,
-                localSaleId,
-                refundAmount: Number(r.refundAmount)||0,
-                refundType: String(r.refundType||'full'),
-                refundItems: parseJsonSafe(r.refundItems, []),
-                reason: String(r.reason||''),
-                approvedBy: String(r.approvedBy||''),
-                processedBy: String(r.processedBy||''),
-                timestamp: r.timestamp ? new Date(Number(r.timestamp)).toISOString() : '',
-                paymentMethod: String(r.paymentMethod||'cash')
-            };
-        })
+        refunds: payloadRefunds
     });
 }
 

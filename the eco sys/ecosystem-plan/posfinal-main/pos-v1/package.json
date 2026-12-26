@@ -1,7 +1,7 @@
 {
   "name": "grabio-pos",
   "productName": "Grabio POS",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "description": "Point of Sale System - Offline-first with Cloud Sync",
   "main": "electron-main.js",
   "author": "Grabio",

@@ -663,6 +663,35 @@ async function postGrabioOrder(payload) {
     return { response, data };
 }
 
+function grabioFreshRefundKey() {
+    const uuid = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+        ? crypto.randomUUID()
+        : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+    return `ref-${uuid}`;
+}
+
+async function ensureGrabioRefundIdColumn() {
+    if (typeof runQuery !== 'function' || typeof runExec !== 'function') return;
+    try {
+        const cols = runQuery('PRAGMA table_info(refunds)') || [];
+        const hasColumn = cols.some((col) => col && col.name === 'grabioRefundId');
+        if (!hasColumn) {
+            await runExec('ALTER TABLE refunds ADD COLUMN grabioRefundId TEXT');
+        }
+    } catch (error) {
+        console.warn('[Grabio] Could not ensure refunds.grabioRefundId column:', error);
+    }
+}
+
+function grabioRefundPushId(refund) {
+    const remote = asString(refund && refund.grabioRefundId).trim();
+    if (remote) return remote;
+    const rawId = asString(refund && (refund.id || refund.localRefundId)).trim();
+    if (!rawId) return '';
+    if (rawId.startsWith('ref-') || rawId.startsWith('local-')) return rawId;
+    return grabioFreshRefundKey();
+}
+
 function toGrabioRefundPayload(refundPayload) {
     const auth = getGrabioSyncAuth();
     const refunds = Array.isArray(refundPayload && refundPayload.refunds)
@@ -674,24 +703,29 @@ function toGrabioRefundPayload(refundPayload) {
         deviceToken: auth.deviceToken,
         refunds: refunds
             .filter(Boolean)
-            .map((r) => ({
-                id: asString(r.id || r.localRefundId).trim(),
-                saleId: asString(r.saleId || r.localSaleId).trim(),
-                localSaleId: asString(r.localSaleId || r.saleId).trim(),
-                refundAmount: normalizeNumber(r.refundAmount, 0),
-                refundType: asString(r.refundType || 'full').trim() || 'full',
-                refundItems: Array.isArray(r.refundItems)
-                    ? r.refundItems
-                    : parseGrabioJson(r.refundItems, []),
-                reason: asString(r.reason).trim(),
-                approvedBy: asString(r.approverName || r.approvedBy).trim(),
-                approverUsername: asString(r.approverUsername || r.approvedBy).trim(),
-                approverRole: asString(r.approverRole).trim(),
-                processedBy: asString(r.processedBy).trim(),
-                receiptNumber: asString(r.receiptNumber).trim(),
-                timestamp: asString(r.timestamp).trim() || new Date().toISOString(),
-                paymentMethod: asString(r.paymentMethod || 'cash').trim() || 'cash'
-            }))
+            .map((r) => {
+                const remoteId = grabioRefundPushId(r);
+                return {
+                    id: remoteId,
+                    grabioRefundId: remoteId,
+                    localRefundId: asString(r.localRefundId || r.id).trim(),
+                    saleId: asString(r.saleId || r.localSaleId).trim(),
+                    localSaleId: asString(r.localSaleId || r.saleId).trim(),
+                    refundAmount: normalizeNumber(r.refundAmount, 0),
+                    refundType: asString(r.refundType || 'full').trim() || 'full',
+                    refundItems: Array.isArray(r.refundItems)
+                        ? r.refundItems
+                        : parseGrabioJson(r.refundItems, []),
+                    reason: asString(r.reason).trim(),
+                    approvedBy: asString(r.approverName || r.approvedBy).trim(),
+                    approverUsername: asString(r.approverUsername || r.approvedBy).trim(),
+                    approverRole: asString(r.approverRole).trim(),
+                    processedBy: asString(r.processedBy).trim(),
+                    receiptNumber: asString(r.receiptNumber).trim(),
+                    timestamp: asString(r.timestamp).trim() || new Date().toISOString(),
+                    paymentMethod: asString(r.paymentMethod || 'cash').trim() || 'cash'
+                };
+            })
             .filter((r) => r.id && r.saleId && r.refundAmount > 0)
     };
 }
@@ -1623,6 +1657,10 @@ if (typeof window !== 'undefined') {
     window.drainGrabioQueue = drainGrabioQueue;
     window.queueGrabioOrderForSync = addGrabioOrderToQueue;
     window.saleHasGrabioOrder = saleHasGrabioOrder;
+    window.grabioFreshRefundKey = grabioFreshRefundKey;
+    window.ensureGrabioRefundIdColumn = ensureGrabioRefundIdColumn;
+    window.grabioRefundPushId = grabioRefundPushId;
+    window.toGrabioRefundPayload = toGrabioRefundPayload;
     window.queueGrabioRefund = queueGrabioRefund;
     window.queueGrabioVoid = queueGrabioVoid;
     window.pushGrabioPurchase = pushGrabioPurchase;
