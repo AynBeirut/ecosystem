@@ -932,7 +932,10 @@ async function completeSaleWithPayment(paymentInfo) {
 
             if (typeof pushGrabioOrder === 'function') {
                 try {
-                    const grabioResult = await pushGrabioOrder({ ...saleData, id: saleId, sqliteId: saleId });
+                    const grabioResult = await pushGrabioOrder(
+                        { ...saleData, id: saleId, sqliteId: saleId },
+                        { timeoutMs: 2500 }
+                    );
                     saleData.localSaleId = grabioResult.localSaleId || saleData.localSaleId;
                     saleData.grabioInvoiceNumber =
                         grabioResult.invoiceNumber ||

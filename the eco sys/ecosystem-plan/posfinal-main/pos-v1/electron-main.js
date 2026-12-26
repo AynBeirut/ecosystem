@@ -104,6 +104,39 @@ function validateDatabaseIntegrity(filePath) {
     }
 }
 
+async function validateDatabaseIntegrityAsync(filePath) {
+    try {
+        const stats = await fs.promises.stat(filePath);
+        if (stats.size === 0) {
+            return { valid: false, error: 'Database file is empty (0 bytes)' };
+        }
+        const headerBuffer = Buffer.alloc(100);
+        const handle = await fs.promises.open(filePath, 'r');
+        try {
+            await handle.read(headerBuffer, 0, 100, 0);
+        } finally {
+            await handle.close();
+        }
+        const magic = headerBuffer.toString('utf8', 0, 15);
+        if (magic !== 'SQLite format 3') {
+            return { valid: false, error: `Invalid SQLite header: "${magic}"` };
+        }
+        const pageSize = headerBuffer.readUInt16BE(16);
+        const validPageSizes = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+        if (!validPageSizes.includes(pageSize)) {
+            return { valid: false, error: `Invalid page size: ${pageSize}` };
+        }
+        const readVersion = headerBuffer[18];
+        const writeVersion = headerBuffer[19];
+        if (readVersion === 0 || writeVersion === 0 || readVersion > 2 || writeVersion > 2) {
+            return { valid: false, error: `Invalid format version: read=${readVersion}, write=${writeVersion}` };
+        }
+        return { valid: true, error: null };
+    } catch (error) {
+        return { valid: false, error: error.message };
+    }
+}
+
 /**
  * Find most recent valid backup
  * Returns: { path: string, created: Date } or null
@@ -721,14 +754,14 @@ ipcMain.handle('save-database', async (event, data, customPath = null) => {
         
         // ATOMIC WRITE STEP 2: Validate the temporary file
         dbIoLog('Validating temp file integrity');
-        const validation = validateDatabaseIntegrity(tempPath);
+        const validation = await validateDatabaseIntegrityAsync(tempPath);
         
         if (!validation.valid) {
             throw new Error(`Temp file validation failed: ${validation.error}`);
         }
         
         if (fs.existsSync(dbPath)) {
-            const existingValidation = validateDatabaseIntegrity(dbPath);
+            const existingValidation = await validateDatabaseIntegrityAsync(dbPath);
             if (existingValidation.valid) {
                 safetyBackupPath = dbPath + '.backup';
                 await fs.promises.copyFile(dbPath, safetyBackupPath);
@@ -741,7 +774,7 @@ ipcMain.handle('save-database', async (event, data, customPath = null) => {
         // Verify the final path, not only the temporary file. If verification
         // fails, restore the last known-good database before reporting failure.
         const finalStats = await fs.promises.stat(dbPath);
-        const finalValidation = validateDatabaseIntegrity(dbPath);
+        const finalValidation = await validateDatabaseIntegrityAsync(dbPath);
         if (!finalValidation.valid || finalStats.size !== buffer.length) {
             if (safetyBackupPath && fs.existsSync(safetyBackupPath)) {
                 await fs.promises.copyFile(safetyBackupPath, dbPath);

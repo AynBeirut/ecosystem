@@ -977,13 +977,15 @@ let autoSaveInterval = null;
 
 // Save queue to prevent simultaneous saves (fixes 3rd operation freeze)
 let pendingSave = false;
+let dbDirty = false;
 let currentSaveCycle = null;
 let scheduledSaveTimer = null;
 let localStoragePersistenceDisabled = false;
 let localStorageSkipLogged = false;
 const MAX_LOCAL_STORAGE_DB_BYTES = 512 * 1024;
 
-function requestDatabaseSave(delayMs = 50) {
+function requestDatabaseSave(delayMs = 400) {
+    dbDirty = true;
     if (scheduledSaveTimer) return;
 
     scheduledSaveTimer = setTimeout(() => {
@@ -1001,13 +1003,13 @@ function startAutoSave() {
     if (autoSaveInterval) return;
     
     autoSaveInterval = setInterval(async () => {
-        if (db) {
+        if (db && dbDirty) {
             console.log('⏰ Auto-save triggered (30s interval)');
             await saveDatabase();
         }
     }, 30000); // 30 seconds
     
-    console.log('✅ Auto-save enabled (every 30 seconds)');
+    console.log('✅ Auto-save enabled (every 30 seconds, dirty-only)');
 }
 
 async function saveDatabase() {
@@ -1049,6 +1051,7 @@ async function persistDatabaseOnce() {
     // Yield before SQL.js export so callers are not blocked in the same event turn.
     await new Promise(resolve => setTimeout(resolve, 0));
 
+    dbDirty = false;
     const data = db.export();
     const sizeKB = (data.length / 1024).toFixed(2);
     console.log(`💾 Saving database (${sizeKB} KB)...`);
@@ -1400,6 +1403,7 @@ async function runExec(sql, params = []) {
     try {
         console.log(`⚡ Executing operation #${opNum}`);
         db.run(sql, params);
+        dbDirty = true;
         
         // Capture last insert ID BEFORE saving (save resets the ID)
         let lastId = null;

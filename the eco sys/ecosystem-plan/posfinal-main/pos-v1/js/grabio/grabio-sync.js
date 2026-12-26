@@ -55,13 +55,20 @@ function asString(value) {
     return value === null || value === undefined ? '' : String(value);
 }
 
+const GRABIO_FETCH_TIMEOUT_MS = 10000;
+
 function isTransientNetworkError(error) {
+    const name = asString(error && error.name).toLowerCase();
     const message = asString(error && (error.message || error.name || error)).toLowerCase();
     return (
+        name === 'aborterror' ||
         message.includes('failed to fetch') ||
         message.includes('network') ||
         message.includes('err_network_changed') ||
-        message.includes('load failed')
+        message.includes('load failed') ||
+        message.includes('timed out') ||
+        message.includes('timeout') ||
+        message.includes('aborted')
     );
 }
 
@@ -628,12 +635,32 @@ function toGrabioOrderPayload(salePayload) {
     return payload;
 }
 
-async function grabioPostJson(path, body) {
-    const response = await fetch(getGrabioApiUrl(path), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-    });
+async function grabioPostJson(path, body, options = {}) {
+    const timeoutMs = Number(options && options.timeoutMs) > 0
+        ? Number(options.timeoutMs)
+        : GRABIO_FETCH_TIMEOUT_MS;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller
+        ? setTimeout(() => controller.abort(), timeoutMs)
+        : null;
+    let response;
+    try {
+        response = await fetch(getGrabioApiUrl(path), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            ...(controller ? { signal: controller.signal } : {})
+        });
+    } catch (error) {
+        if (error && error.name === 'AbortError') {
+            const timeoutError = new Error(`Grabio request timed out after ${timeoutMs}ms`);
+            timeoutError.name = 'AbortError';
+            throw timeoutError;
+        }
+        throw error;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
     let data = {};
     try {
         data = await response.json();
@@ -652,8 +679,8 @@ function handleGrabioAuthFailure(response) {
     return true;
 }
 
-async function postGrabioOrder(payload) {
-    const { response, data } = await grabioPostJson('/pos/orders', payload);
+async function postGrabioOrder(payload, options = {}) {
+    const { response, data } = await grabioPostJson('/pos/orders', payload, options);
     if (handleGrabioAuthFailure(response)) {
         throw new Error('Grabio session expired. Re-pair this POS device.');
     }
@@ -1362,7 +1389,7 @@ async function pushUnsyncedLocalProducts() {
 }
 
 async function pushGrabioOrder(salePayload, options = {}) {
-    const { queueIfOffline = true } = options;
+    const { queueIfOffline = true, timeoutMs } = options;
 
     if (!salePayload || typeof salePayload !== 'object') {
         return drainGrabioQueue();
@@ -1409,7 +1436,7 @@ async function pushGrabioOrder(salePayload, options = {}) {
     }
 
     try {
-        const { data } = await postGrabioOrder(payload);
+        const { data } = await postGrabioOrder(payload, timeoutMs ? { timeoutMs } : {});
         await applyGrabioOrderSyncResult(salePayload, data);
         if (data && data.alreadyExisted) {
             console.log(`[Grabio] Order already existed for localSaleId=${payload.localSaleId}`);
@@ -1657,6 +1684,8 @@ if (typeof window !== 'undefined') {
     window.drainGrabioQueue = drainGrabioQueue;
     window.queueGrabioOrderForSync = addGrabioOrderToQueue;
     window.saleHasGrabioOrder = saleHasGrabioOrder;
+    window.isTransientNetworkError = isTransientNetworkError;
+    window.grabioPostJson = grabioPostJson;
     window.grabioFreshRefundKey = grabioFreshRefundKey;
     window.ensureGrabioRefundIdColumn = ensureGrabioRefundIdColumn;
     window.grabioRefundPushId = grabioRefundPushId;
